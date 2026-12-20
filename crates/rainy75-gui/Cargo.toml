@@ -10,7 +10,7 @@ categories.workspace = true
 
 [dependencies]
 rainy75-core = { path = "../rainy75-core" }
-iced = { version = "0.13", features = ["tokio", "canvas", "advanced"] }
+iced = { version = "0.14", features = ["tokio", "canvas", "advanced"] }
 tokio = { version = "1", features = ["sync", "time"] }
 tray-icon = "0.19"
 rfd = "0.15"
