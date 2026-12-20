@@ -19,30 +19,6 @@
 
 > 注：按规划首版不包含固件升级（OTA / Bootloader）功能。
 
-## 换机开发与编译指南（Windows）
-
-### 方式 A：新电脑已安装 Visual Studio Build Tools（MSVC 工具链，推荐）
-```powershell
-git clone <你的仓库地址>
-cd rainy75-rs
-cargo test -p rainy75-core
-cargo run -p rainy75-gui
-# 或一键打包 Release 至 dist\Rainy75-RS.exe
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-```
-
-### 方式 B：新电脑未装 Visual Studio（纯 Rustup 免 MSVC 方案）
-```powershell
-# 1. 安装 GNU 宿主工具链与 gnullvm 目标（中国大陆可用 https://rsproxy.cn 镜像）
-rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
-rustup default stable-x86_64-pc-windows-gnu
-rustup target add x86_64-pc-windows-gnullvm
-rustup component add rust-mingw-x86_64-pc-windows-gnullvm
-
-# 2. 一键测试并构建 Release（自动适配非 ASCII 路径与 rust-lld 链接）
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-```
-
 ## 常用开发与测试命令
 
 ```powershell
