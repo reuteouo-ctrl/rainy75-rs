@@ -53,13 +53,16 @@ pub fn view_profiles<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
         }
 
         card_col = card_col.push(Space::with_height(Length::Fixed(8.0)));
-        let mut switch_btn = button(text(if is_active {
-            "当前配置"
-        } else if is_enabled {
-            "切换至此配置"
-        } else {
-            "请先启用槽位"
-        }).size(13))
+        let mut switch_btn = button(
+            text(if is_active {
+                "当前配置"
+            } else if is_enabled {
+                "切换至此配置"
+            } else {
+                "请先启用槽位"
+            })
+            .size(13),
+        )
         .width(Length::Fill)
         .padding([8, 12])
         .style(chip_button_style(app.prefs.dark_mode, is_active));

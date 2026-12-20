@@ -128,7 +128,10 @@ pub fn pill_style(bg: Color, text: Color) -> impl Fn(&Theme) -> container::Style
     }
 }
 
-pub fn nav_button_style(dark: bool, active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+pub fn nav_button_style(
+    dark: bool,
+    active: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
     let p = palette(dark);
     move |_theme, status| {
         let bg = if active {

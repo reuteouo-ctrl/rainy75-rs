@@ -14,19 +14,19 @@ use windows_sys::Win32::Devices::HumanInterfaceDevice::{
     HIDP_STATUS_SUCCESS, PHIDP_PREPARSED_DATA,
 };
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, GENERIC_READ,
-    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE,
+    HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE,
     OPEN_EXISTING,
 };
-use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
     HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_SZ,
 };
 use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
+use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
 use crate::error::{RainyError, Result};
 use crate::models::{ConnectionKind, HidDeviceInfo};
@@ -451,7 +451,7 @@ impl WinHidTransport {
                     let _ = CancelIoEx(self.handle, &ov);
                     // Unconditionally wait for kernel IRP completion/cancellation before popping stack `ov`/`wire`!
                     let completed = GetOverlappedResult(self.handle, &ov, &mut read_bytes, 1);
-                    if completed != 0 && read_bytes as usize >= HID_REPORT_PAYLOAD_SIZE + 1 {
+                    if completed != 0 && read_bytes as usize > HID_REPORT_PAYLOAD_SIZE {
                         // Valid report arrived right before cancellation; preserve instead of dropping it.
                         let mut payload = [0u8; HID_REPORT_PAYLOAD_SIZE];
                         payload.copy_from_slice(&wire[1..=HID_REPORT_PAYLOAD_SIZE]);
@@ -568,7 +568,9 @@ pub fn set_autostart_enabled(enabled: bool, start_minimized: bool) -> Result<()>
         let mut hkey = null_mut();
         let rc = RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_WRITE, &mut hkey);
         if rc != 0 {
-            return Err(RainyError::Io(format!("无法打开开机自启注册表项 (err={rc})")));
+            return Err(RainyError::Io(format!(
+                "无法打开开机自启注册表项 (err={rc})"
+            )));
         }
         let _guard = RegKeyGuard(hkey);
 

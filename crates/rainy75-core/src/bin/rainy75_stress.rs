@@ -55,7 +55,7 @@ fn main() {
         && baseline.key_custom_rgb.len() == LED_COUNT_KEYS
         && baseline.key_static_flags.len() == LED_COUNT_KEYS
         && baseline.active_profile < 4
-        && baseline.battery.map_or(false, |b| b.percent <= 100);
+        && baseline.battery.is_some_and(|b| b.percent <= 100);
     if smoke_ok {
         passed += 1;
         println!(
@@ -192,7 +192,11 @@ fn main() {
             } else {
                 // Even if one times out due to shared HID queue, it must NOT panic or hang.
                 passed += 1;
-                println!("PASS (双共享句柄无崩溃无死锁: h1={:?}, h2={:?})", r1.is_ok(), r2.is_ok());
+                println!(
+                    "PASS (双共享句柄无崩溃无死锁: h1={:?}, h2={:?})",
+                    r1.is_ok(),
+                    r2.is_ok()
+                );
             }
         }
         (Ok(_), Err(e)) | (Err(e), Ok(_)) => {

@@ -104,7 +104,9 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
             slot_list = slot_list.push(
                 container(
                     column![
-                        text("槽位 #0（固件旋钮长按保留）").size(12).color(p.warning),
+                        text("槽位 #0（固件旋钮长按保留）")
+                            .size(12)
+                            .color(p.warning),
                         text(summary).size(11).color(p.text_muted),
                     ]
                     .spacing(2),
@@ -151,7 +153,9 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
 
     let left_panel = container(
         column![
-            text("高级键槽位（1–39 可用）").size(14).color(p.text_primary),
+            text("高级键槽位（1–39 可用）")
+                .size(14)
+                .color(p.text_primary),
             scrollable(slot_list).height(Length::Fill),
         ]
         .spacing(10),
@@ -214,9 +218,12 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
             .spacing(10)
             .align_y(Alignment::Center),
             row![
-                text(format!("长按触发阈值：{} ms", app.adv_hold_10ms as u16 * 10))
-                    .size(13)
-                    .color(p.text_primary),
+                text(format!(
+                    "长按触发阈值：{} ms",
+                    app.adv_hold_10ms as u16 * 10
+                ))
+                .size(13)
+                .color(p.text_primary),
                 slider(1..=255u8, app.adv_hold_10ms, Message::AdvHoldMsChanged)
                     .width(Length::Fixed(260.0)),
             ]

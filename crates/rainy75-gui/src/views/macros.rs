@@ -87,15 +87,18 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                     p.accent
                 }),
             scrollable(slot_col).height(Length::Fill),
-            button(text(if app.macros_dirty {
-                "保存全部宏到键盘 *"
-            } else {
-                "保存全部宏到键盘"
-            }).size(13))
-                .width(Length::Fill)
-                .padding([9, 12])
-                .style(chip_button_style(app.prefs.dark_mode, true))
-                .on_press(Message::SaveAllMacros),
+            button(
+                text(if app.macros_dirty {
+                    "保存全部宏到键盘 *"
+                } else {
+                    "保存全部宏到键盘"
+                })
+                .size(13)
+            )
+            .width(Length::Fill)
+            .padding([9, 12])
+            .style(chip_button_style(app.prefs.dark_mode, true))
+            .on_press(Message::SaveAllMacros),
         ]
         .spacing(10),
     )
@@ -172,14 +175,20 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         );
     } else {
         for (i, a) in cur_macro.actions.iter().enumerate() {
-            let state_badge = if a.pressed { "▼ 按下" } else { "▲ 抬起" };
+            let state_badge = if a.pressed {
+                "▼ 按下"
+            } else {
+                "▲ 抬起"
+            };
             let state_col = if a.pressed { p.accent } else { p.success };
             action_rows = action_rows.push(
                 container(
                     row![
                         text(format!("#{}", i + 1)).size(12).color(p.text_muted),
                         text(state_badge).size(12).color(state_col),
-                        text(keycode_display_name(a.keycode)).size(13).color(p.text_primary),
+                        text(keycode_display_name(a.keycode))
+                            .size(13)
+                            .color(p.text_primary),
                         Space::with_width(Length::Fill),
                         text(format!("延迟 {} ms", a.delay_ms))
                             .size(12)
@@ -215,13 +224,12 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         }
     }
 
-    let center_panel = container(
-        column![add_bar, scrollable(action_rows).height(Length::Fill)].spacing(12),
-    )
-    .width(Length::FillPortion(3))
-    .height(Length::Fill)
-    .padding(14)
-    .style(card_style(app.prefs.dark_mode));
+    let center_panel =
+        container(column![add_bar, scrollable(action_rows).height(Length::Fill)].spacing(12))
+            .width(Length::FillPortion(3))
+            .height(Length::Fill)
+            .padding(14)
+            .style(card_style(app.prefs.dark_mode));
 
     // Right panel: Profile Macro Bindings (40 slots)
     let all_keys: Vec<PhysicalKeyPick> = (0..KEY_COUNT_TOTAL as u8).map(PhysicalKeyPick).collect();

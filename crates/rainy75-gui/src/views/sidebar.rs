@@ -10,9 +10,7 @@ pub fn view_sidebar(app: &RainyApp) -> Element<'_, Message> {
 
     let brand = column![
         text("RAINY75-RS").size(20).color(p.accent),
-        text("WOB Rainy75 V2 原生驱动")
-            .size(12)
-            .color(p.text_muted),
+        text("WOB Rainy75 V2 原生驱动").size(12).color(p.text_muted),
     ]
     .spacing(3);
 
@@ -38,7 +36,11 @@ pub fn view_sidebar(app: &RainyApp) -> Element<'_, Message> {
             "电量读取中".to_string()
         };
         let fw_text = if let Some(rv) = snap.firmware.receiver_version_string() {
-            format!("主控 {} · 接收器 {}", snap.firmware.main_version_string(), rv)
+            format!(
+                "主控 {} · 接收器 {}",
+                snap.firmware.main_version_string(),
+                rv
+            )
         } else {
             format!("主控固件 {}", snap.firmware.main_version_string())
         };
@@ -134,7 +136,9 @@ pub fn view_top_banner(app: &RainyApp) -> Element<'_, Message> {
     let p = palette(app.prefs.dark_mode);
 
     let mut header = row![
-        text(app.active_tab.label_zh()).size(20).color(p.text_primary),
+        text(app.active_tab.label_zh())
+            .size(20)
+            .color(p.text_primary),
         Space::with_width(Length::Fill),
     ]
     .spacing(10)

@@ -324,14 +324,16 @@ pub fn parse_input_report(buf: &[u8]) -> Result<ParsedFrame> {
     let declared_len = buf[2] as usize;
 
     // Special case: legacy 6-byte battery frame may report len == 0 with 0xED at index 5.
-    if opcode == cmd::BATTERY && (declared_len == 0 || declared_len == 6) {
-        if buf.len() >= 6 && buf[5] == FRAME_END {
-            return Ok(ParsedFrame::Battery {
-                percent: buf[3],
-                charge_state: buf[4],
-                extended_voltage_mv: None,
-            });
-        }
+    if opcode == cmd::BATTERY
+        && (declared_len == 0 || declared_len == 6)
+        && buf.len() >= 6
+        && buf[5] == FRAME_END
+    {
+        return Ok(ParsedFrame::Battery {
+            percent: buf[3],
+            charge_state: buf[4],
+            extended_voltage_mv: None,
+        });
     }
 
     if declared_len < 4 || declared_len > buf.len() {
@@ -483,7 +485,9 @@ mod tests {
         sleep[2..4].copy_from_slice(&600u16.to_le_bytes());
         assert_eq!(
             build_write_param_frame(0x47, 0, &sleep).unwrap(),
-            vec![0xBE, 0xE3, 0x0E, 0x47, 0x04, 0x00, 0x00, 0x2C, 0x01, 0x58, 0x02, 0x81, 0x02, 0xED]
+            vec![
+                0xBE, 0xE3, 0x0E, 0x47, 0x04, 0x00, 0x00, 0x2C, 0x01, 0x58, 0x02, 0x81, 0x02, 0xED
+            ]
         );
 
         // Read IPS version E4/0x86, offset 0, len 3 -> BE E4 0A 86 03 00 00 35 02 ED
@@ -507,9 +511,17 @@ mod tests {
         );
 
         let mut e4_rep = [0u8; 256];
-        e4_rep[..11].copy_from_slice(&[0xBE, 0xE4, 0x0B, 0x45, 0x01, 0x00, 0x00, 0x00, 0xF3, 0x01, 0xED]);
+        e4_rep[..11].copy_from_slice(&[
+            0xBE, 0xE4, 0x0B, 0x45, 0x01, 0x00, 0x00, 0x00, 0xF3, 0x01, 0xED,
+        ]);
         match parse_input_report(&e4_rep).unwrap() {
-            ParsedFrame::ReadParam { data_id, offset, data, checksum_received, checksum_expected } => {
+            ParsedFrame::ReadParam {
+                data_id,
+                offset,
+                data,
+                checksum_received,
+                checksum_expected,
+            } => {
                 assert_eq!(data_id, 0x45);
                 assert_eq!(offset, 0);
                 assert_eq!(data, vec![0x00]);
@@ -523,7 +535,7 @@ mod tests {
     fn test_rgb565_roundtrip_and_led_mapping() {
         let packed = rgb888_to_rgb565(255, 128, 0);
         let [r, g, b] = rgb565_to_rgb888(packed);
-        assert!(r >= 248 && g >= 124 && g <= 134 && b == 0);
+        assert!(r >= 248 && (124..=134).contains(&g) && b == 0);
         assert_eq!(key_index_to_light_index(45), Some(45));
         assert_eq!(key_index_to_light_index(46), Some(47));
         assert_eq!(key_index_to_light_index(80), Some(81));

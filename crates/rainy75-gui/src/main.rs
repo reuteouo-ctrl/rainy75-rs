@@ -228,7 +228,8 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
                         .as_ref()
                         .map(|old| old.active_profile != snap.active_profile)
                         .unwrap_or(true);
-                    let device_changed = app.active_device_path.as_deref() != Some(device_path.as_str());
+                    let device_changed =
+                        app.active_device_path.as_deref() != Some(device_path.as_str());
 
                     if profile_changed || device_changed || !app.lighting_dirty {
                         app.draft_lighting = snap.key_lighting;
@@ -900,7 +901,10 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::ClearMacroBinding(slot) => {
-            let _ = app.worker.tx.send(WorkerCommand::ClearMacroBinding { slot });
+            let _ = app
+                .worker
+                .tx
+                .send(WorkerCommand::ClearMacroBinding { slot });
             Task::none()
         }
 
@@ -931,8 +935,10 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             if let Some(snap) = &app.snapshot {
                 match Rainy75Client::export_profile_json(snap) {
                     Ok(json) => {
-                        let suggested =
-                            format!("rainy75v2-profile-{}.json", (snap.active_profile as usize) + 1);
+                        let suggested = format!(
+                            "rainy75v2-profile-{}.json",
+                            (snap.active_profile as usize) + 1
+                        );
                         return Task::perform(
                             async move {
                                 let handle = rfd::AsyncFileDialog::new()

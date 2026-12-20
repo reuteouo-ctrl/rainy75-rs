@@ -52,7 +52,7 @@ fn fuzz_parse_input_report_20000_adversarial_frames() {
             *b = rng.next_u8();
         }
         let decl = buf[2] as usize;
-        if decl >= 4 && decl <= 256 && (rng.next_u8() & 1) == 0 {
+        if (4..=256).contains(&decl) && (rng.next_u8() & 1) == 0 {
             buf[decl - 1] = 0xED;
         }
         let _ = parse_input_report(&buf);
@@ -70,12 +70,14 @@ fn test_malformed_frames_strictly_rejected() {
     // Wrong end byte
     assert!(parse_input_report(&[0xBE, 0xE3, 0x05, 0x00, 0xEE]).is_err());
     // Declared length larger than buffer
-    assert!(parse_input_report(&[0xBE, 0xE4, 0x20, 0x45, 0x01, 0x00, 0x00, 0x00, 0x00, 0xED]).is_err());
-    // E4 declared_len != 10 + data_len
     assert!(
-        parse_input_report(&[0xBE, 0xE4, 0x0B, 0x45, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0xED])
-            .is_err()
+        parse_input_report(&[0xBE, 0xE4, 0x20, 0x45, 0x01, 0x00, 0x00, 0x00, 0x00, 0xED]).is_err()
     );
+    // E4 declared_len != 10 + data_len
+    assert!(parse_input_report(&[
+        0xBE, 0xE4, 0x0B, 0x45, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0xED
+    ])
+    .is_err());
     // E3 ACK wrong length
     assert!(parse_input_report(&[0xBE, 0xE3, 0x04, 0xED]).is_err());
     // C0 wrong length
@@ -117,7 +119,7 @@ fn test_sum16_wraparound_and_packet_boundaries() {
     for elem in 1..=64 {
         for rem in [1, elem, 240, 245, 246, 512, 6556] {
             let c = chunk_size_for(rem, elem);
-            assert!(c >= 1 && c <= MAX_PACKET_DATA_BYTES && c <= rem);
+            assert!((1..=MAX_PACKET_DATA_BYTES).contains(&c) && c <= rem);
             if rem > MAX_PACKET_DATA_BYTES {
                 assert_eq!(c % elem, 0);
             }
@@ -131,7 +133,10 @@ fn test_sum16_wraparound_and_packet_boundaries() {
     assert_eq!(frame[1], 0x0C);
     assert_eq!(frame[2], 0xAA);
     assert_eq!(frame[169], 0xED);
-    assert_eq!(u16::from_le_bytes([frame[167], frame[168]]), sum16(&frame[..167]));
+    assert_eq!(
+        u16::from_le_bytes([frame[167], frame[168]]),
+        sum16(&frame[..167])
+    );
 
     // E4 read request always 10 bytes with valid checksum
     let req = build_read_param_frame(0x86, 0x1234, 3);
@@ -266,13 +271,13 @@ fn test_model_parsing_robustness_and_roundtrips() {
 #[test]
 fn test_adversarial_profile_json_validation() {
     let mut snap = DeviceSnapshot::empty(ConnectionKind::Usb, "Rainy75 V2".into());
-    for l in 0..LAYER_COUNT {
-        snap.keymap[l] = default_layer_keycodes(l as u8, false);
+    for (l, slot) in snap.keymap.iter_mut().enumerate().take(LAYER_COUNT) {
+        *slot = default_layer_keycodes(l as u8, false);
     }
     // Clear FW-only defaults on Layer 1 for v0.89 unlocked check where non-reserved
-    for idx in 0..KEY_COUNT_TOTAL {
-        if !is_firmware_reserved(1, idx, 89) && !rainy75_core::is_valid_keymap_output(snap.keymap[1][idx]) {
-            snap.keymap[1][idx] = 1000;
+    for (idx, code) in snap.keymap[1].iter_mut().enumerate().take(KEY_COUNT_TOTAL) {
+        if !is_firmware_reserved(1, idx, 89) && !rainy75_core::is_valid_keymap_output(*code) {
+            *code = 1000;
         }
     }
     let json = Rainy75Client::export_profile_json(&snap).unwrap();

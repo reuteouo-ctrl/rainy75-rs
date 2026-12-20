@@ -1,10 +1,6 @@
-use iced::widget::{
-    button, column, container, row, scrollable, slider, text, toggler, Space,
-};
+use iced::widget::{button, column, container, row, scrollable, slider, text, toggler, Space};
 use iced::{Alignment, Background, Border, Color, Element, Length};
-use rainy75_core::{
-    DeviceSnapshot, TopRightModule, KEY_LIGHTING_EFFECTS, MATRIX_LIGHTING_EFFECTS,
-};
+use rainy75_core::{DeviceSnapshot, TopRightModule, KEY_LIGHTING_EFFECTS, MATRIX_LIGHTING_EFFECTS};
 
 use crate::state::{LightingSubTab, Message, RainyApp};
 use crate::theme::{card_style, chip_button_style, danger_button_style, hsv_to_rgb, palette};
@@ -118,7 +114,11 @@ fn view_effects_panel(app: &RainyApp) -> Element<'_, Message> {
                 text("主背光参数").size(15).color(p.text_primary),
                 Space::with_width(Length::Fill),
                 toggler(cfg.enabled)
-                    .label(if cfg.enabled { "背光已开启" } else { "背光已关闭" })
+                    .label(if cfg.enabled {
+                        "背光已开启"
+                    } else {
+                        "背光已关闭"
+                    })
                     .on_toggle(Message::LightingTogglePower)
                     .text_size(13),
             ]
@@ -162,15 +162,21 @@ fn view_effects_panel(app: &RainyApp) -> Element<'_, Message> {
             .align_y(Alignment::Center),
             row![
                 column![
-                    text(format!("亮度：{}% ({}/240)", (cfg.brightness as u32 * 100) / 240, cfg.brightness))
-                        .size(12)
-                        .color(p.text_muted),
+                    text(format!(
+                        "亮度：{}% ({}/240)",
+                        (cfg.brightness as u32 * 100) / 240,
+                        cfg.brightness
+                    ))
+                    .size(12)
+                    .color(p.text_muted),
                     slider(0..=240u8, cfg.brightness, Message::LightingBriChanged),
                 ]
                 .spacing(4)
                 .width(Length::Fill),
                 column![
-                    text(format!("速度：{}", cfg.speed)).size(12).color(p.text_muted),
+                    text(format!("速度：{}", cfg.speed))
+                        .size(12)
+                        .color(p.text_muted),
                     slider(0..=255u8, cfg.speed, Message::LightingSpeedChanged),
                 ]
                 .spacing(4)
@@ -184,9 +190,12 @@ fn view_effects_panel(app: &RainyApp) -> Element<'_, Message> {
                 .spacing(4)
                 .width(Length::Fill),
                 column![
-                    text(format!("饱和度 Sat：{}%", (cfg.saturation as u32 * 100) / 255))
-                        .size(12)
-                        .color(p.text_muted),
+                    text(format!(
+                        "饱和度 Sat：{}%",
+                        (cfg.saturation as u32 * 100) / 255
+                    ))
+                    .size(12)
+                    .color(p.text_muted),
                     slider(0..=255u8, cfg.saturation, Message::LightingSatChanged),
                 ]
                 .spacing(4)
@@ -200,8 +209,10 @@ fn view_effects_panel(app: &RainyApp) -> Element<'_, Message> {
     .width(Length::Fill)
     .style(card_style(app.prefs.dark_mode));
 
-    let mut fx_grid = column![text("内置 34 种灯效（点击立即切换）").size(14).color(p.text_primary)]
-        .spacing(8);
+    let mut fx_grid = column![text("内置 34 种灯效（点击立即切换）")
+        .size(14)
+        .color(p.text_primary)]
+    .spacing(8);
 
     for chunk in KEY_LIGHTING_EFFECTS.chunks(6) {
         let mut r = row![].spacing(8);
@@ -445,12 +456,16 @@ fn view_matrix_panel<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
             )),
             row![
                 column![
-                    text(format!("点阵亮度：{}/240", cfg.brightness)).size(12).color(p.text_muted),
+                    text(format!("点阵亮度：{}/240", cfg.brightness))
+                        .size(12)
+                        .color(p.text_muted),
                     slider(0..=240u8, cfg.brightness, Message::MatrixBriChanged),
                 ]
                 .width(Length::Fill),
                 column![
-                    text(format!("点阵速度：{}", cfg.speed)).size(12).color(p.text_muted),
+                    text(format!("点阵速度：{}", cfg.speed))
+                        .size(12)
+                        .color(p.text_muted),
                     slider(0..=255u8, cfg.speed, Message::MatrixSpeedChanged),
                 ]
                 .width(Length::Fill),

@@ -105,7 +105,8 @@ impl Default for AppPreferences {
 
 impl AppPreferences {
     fn prefs_path() -> Option<PathBuf> {
-        std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("Rainy75-RS").join("prefs.json"))
+        std::env::var_os("APPDATA")
+            .map(|dir| PathBuf::from(dir).join("Rainy75-RS").join("prefs.json"))
     }
 
     pub fn load() -> Self {

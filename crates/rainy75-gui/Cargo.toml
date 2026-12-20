@@ -3,6 +3,10 @@ name = "rainy75-gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+description.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 rainy75-core = { path = "../rainy75-core" }

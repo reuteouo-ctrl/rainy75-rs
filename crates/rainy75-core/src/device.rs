@@ -69,7 +69,10 @@ impl Rainy75Client {
 
     pub fn connect_first() -> Result<Self> {
         let devices = enumerate_devices()?;
-        let first = devices.into_iter().next().ok_or(RainyError::DeviceNotFound)?;
+        let first = devices
+            .into_iter()
+            .next()
+            .ok_or(RainyError::DeviceNotFound)?;
         Self::open(first)
     }
 
@@ -277,10 +280,8 @@ impl Rainy75Client {
                 self.wireless_online = None;
             }
         }
-        if self.wireless_online != Some(true) {
-            if !self.check_wireless_online()? {
-                return Err(RainyError::WirelessOffline);
-            }
+        if self.wireless_online != Some(true) && !self.check_wireless_online()? {
+            return Err(RainyError::WirelessOffline);
         }
         let timeout = self.control_timeout_ms();
         self.send_frame(&frame_wireless_session_start(), timeout)?;
@@ -369,7 +370,7 @@ impl Rainy75Client {
     ) -> Result<Vec<u8>> {
         if (start_offset as usize)
             .checked_add(total_len)
-            .map_or(true, |end| end > (u16::MAX as usize) + 1)
+            .is_none_or(|end| end > (u16::MAX as usize) + 1)
         {
             return Err(RainyError::InvalidArgument(format!(
                 "读取偏移越界: offset={start_offset}, len={total_len}"
@@ -561,7 +562,7 @@ impl Rainy75Client {
     ) -> Result<()> {
         if (start_offset as usize)
             .checked_add(data.len())
-            .map_or(true, |end| end > (u16::MAX as usize) + 1)
+            .is_none_or(|end| end > (u16::MAX as usize) + 1)
         {
             return Err(RainyError::InvalidArgument(format!(
                 "写入偏移越界: offset={start_offset}, len={}",
@@ -742,7 +743,7 @@ impl Rainy75Client {
             }
 
             // 4. Keymap layers 0..5 (each 84 x i16 LE = 168 bytes)
-            for layer in 0..LAYER_COUNT {
+            for (layer, layer_slot) in snap.keymap.iter_mut().enumerate().take(LAYER_COUNT) {
                 let raw = this.read_param(
                     data_id::keymap_layer(layer as u8),
                     0,
@@ -750,26 +751,38 @@ impl Rainy75Client {
                     2,
                 )?;
                 let mut codes = Vec::with_capacity(KEY_COUNT_TOTAL);
-                for chunk in raw.chunks_exact(2) {
-                    codes.push(i16::from_le_bytes([chunk[0], chunk[1]]));
+                for chunk in raw.as_chunks::<2>().0 {
+                    codes.push(i16::from_le_bytes(*chunk));
                 }
-                snap.keymap[layer] = codes;
+                *layer_slot = codes;
             }
 
             // 5. Advanced keys (40 x 12B = 480B)
-            let adv_raw =
-                this.read_param(data_id::ADVANCED_KEY_RECORDS, 0, ADVANCED_KEY_SLOTS * 12, 12)?;
+            let adv_raw = this.read_param(
+                data_id::ADVANCED_KEY_RECORDS,
+                0,
+                ADVANCED_KEY_SLOTS * 12,
+                12,
+            )?;
             snap.advanced_keys = adv_raw
-                .chunks_exact(12)
-                .map(AdvancedKeyRecord::from_bytes)
+                .as_chunks::<12>()
+                .0
+                .iter()
+                .map(|c| AdvancedKeyRecord::from_bytes(c))
                 .collect();
 
             // 6. Macro bindings (40 x 8B = 320B)
-            let mb_raw =
-                this.read_param(data_id::MACRO_BINDING_RECORDS, 0, MACRO_BINDING_SLOTS * 8, 8)?;
+            let mb_raw = this.read_param(
+                data_id::MACRO_BINDING_RECORDS,
+                0,
+                MACRO_BINDING_SLOTS * 8,
+                8,
+            )?;
             snap.macro_bindings = mb_raw
-                .chunks_exact(8)
-                .map(MacroBinding::from_bytes)
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|c| MacroBinding::from_bytes(c))
                 .collect();
 
             // 7. Global macros (0x50, 0x51, 0x52, and only used slices of 0x53!)
@@ -781,7 +794,8 @@ impl Rainy75Client {
 
             for i in 0..MACRO_SLOTS {
                 let enabled = m_enabled[i] != 0;
-                let count = u16::from_le_bytes([m_counts_raw[i * 2], m_counts_raw[i * 2 + 1]]) as usize;
+                let count =
+                    u16::from_le_bytes([m_counts_raw[i * 2], m_counts_raw[i * 2 + 1]]) as usize;
                 let byte_off =
                     u16::from_le_bytes([m_offsets_raw[i * 2], m_offsets_raw[i * 2 + 1]]) as usize;
                 let byte_len = count.saturating_mul(MACRO_ACTION_BYTES);
@@ -795,8 +809,10 @@ impl Rainy75Client {
                         MACRO_ACTION_BYTES,
                     )?;
                     actions = action_bytes
-                        .chunks_exact(MACRO_ACTION_BYTES)
-                        .map(MacroAction::from_bytes)
+                        .as_chunks::<MACRO_ACTION_BYTES>()
+                        .0
+                        .iter()
+                        .map(|c| MacroAction::from_bytes(c))
                         .collect();
                 }
                 snap.macros[i] = MacroSlot { enabled, actions };
@@ -807,10 +823,7 @@ impl Rainy75Client {
             snap.key_lighting = LightingConfig::from_bytes(&fx_raw);
 
             let rgb_raw = this.read_param(data_id::KEY_CUSTOM_RGB, 0, LED_COUNT_KEYS * 3, 3)?;
-            snap.key_custom_rgb = rgb_raw
-                .chunks_exact(3)
-                .map(|c| [c[0], c[1], c[2]])
-                .collect();
+            snap.key_custom_rgb = rgb_raw.as_chunks::<3>().0.to_vec();
 
             let static_raw = this.read_param(data_id::KEY_STATIC_FLAGS, 0, LED_COUNT_KEYS, 1)?;
             snap.key_static_flags = static_raw.into_iter().map(|b| b != 0).collect();
@@ -823,10 +836,7 @@ impl Rainy75Client {
                 if let Ok(mrgb) =
                     this.read_param(data_id::MATRIX_CUSTOM_RGB, 0, MATRIX_LED_COUNT * 3, 3)
                 {
-                    snap.matrix_custom_rgb = mrgb
-                        .chunks_exact(3)
-                        .map(|c| [c[0], c[1], c[2]])
-                        .collect();
+                    snap.matrix_custom_rgb = mrgb.as_chunks::<3>().0.to_vec();
                 }
                 if let Ok(mfl) =
                     this.read_param(data_id::MATRIX_STATIC_FLAGS, 0, MATRIX_LED_COUNT, 1)
@@ -1114,8 +1124,10 @@ impl Rainy75Client {
     pub fn read_realtime_rgb(&mut self) -> Result<Vec<[u8; 3]>> {
         let raw = self.read_param(data_id::REALTIME_RGB565, 0, LED_COUNT_KEYS * 2, 2)?;
         Ok(raw
-            .chunks_exact(2)
-            .map(|c| rgb565_to_rgb888(u16::from_le_bytes([c[0], c[1]])))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| rgb565_to_rgb888(u16::from_le_bytes(*c)))
             .collect())
     }
 
@@ -1460,13 +1472,7 @@ impl Rainy75Client {
                 };
                 mb_bytes.extend_from_slice(&sanitized.to_bytes());
             }
-            this.write_param_chunked_in_tx(
-                data_id::MACRO_BINDING_RECORDS,
-                0,
-                &mb_bytes,
-                8,
-                false,
-            )?;
+            this.write_param_chunked_in_tx(data_id::MACRO_BINDING_RECORDS, 0, &mb_bytes, 8, false)?;
 
             // Write lighting config & per-key static RGB
             let fx = imported.key_lighting.to_bytes();

@@ -38,13 +38,20 @@ pub fn view_settings<'a>(
             .align_y(Alignment::Center);
         for ms in DEBOUNCE_PRESETS {
             press_presets = press_presets.push(
-                button(text(if ms == 0 { "关闭".to_string() } else { format!("{ms}ms") }).size(11))
-                    .padding([4, 9])
-                    .style(chip_button_style(
-                        app.prefs.dark_mode,
-                        app.draft_press_debounce == ms,
-                    ))
-                    .on_press(Message::PressDebounceChanged(ms)),
+                button(
+                    text(if ms == 0 {
+                        "关闭".to_string()
+                    } else {
+                        format!("{ms}ms")
+                    })
+                    .size(11),
+                )
+                .padding([4, 9])
+                .style(chip_button_style(
+                    app.prefs.dark_mode,
+                    app.draft_press_debounce == ms,
+                ))
+                .on_press(Message::PressDebounceChanged(ms)),
             );
         }
 
@@ -53,24 +60,41 @@ pub fn view_settings<'a>(
             .align_y(Alignment::Center);
         for ms in DEBOUNCE_PRESETS {
             rel_presets = rel_presets.push(
-                button(text(if ms == 0 { "关闭".to_string() } else { format!("{ms}ms") }).size(11))
-                    .padding([4, 9])
-                    .style(chip_button_style(
-                        app.prefs.dark_mode,
-                        app.draft_release_debounce == ms,
-                    ))
-                    .on_press(Message::ReleaseDebounceChanged(ms)),
+                button(
+                    text(if ms == 0 {
+                        "关闭".to_string()
+                    } else {
+                        format!("{ms}ms")
+                    })
+                    .size(11),
+                )
+                .padding([4, 9])
+                .style(chip_button_style(
+                    app.prefs.dark_mode,
+                    app.draft_release_debounce == ms,
+                ))
+                .on_press(Message::ReleaseDebounceChanged(ms)),
             );
         }
 
         let input_card = container(
             column![
-                text("输入性能（回报率与防抖）").size(15).color(p.text_primary),
+                text("输入性能（回报率与防抖）")
+                    .size(15)
+                    .color(p.text_primary),
                 rate_row,
                 text(format!(
                     "当前硬件防抖：按下 {} / 抬起 {}",
-                    if p_uni { format!("{p_min} ms") } else { format!("{p_min}..{p_max} ms") },
-                    if r_uni { format!("{r_min} ms") } else { format!("{r_min}..{r_max} ms") }
+                    if p_uni {
+                        format!("{p_min} ms")
+                    } else {
+                        format!("{p_min}..{p_max} ms")
+                    },
+                    if r_uni {
+                        format!("{r_min} ms")
+                    } else {
+                        format!("{r_min}..{r_max} ms")
+                    }
                 ))
                 .size(12)
                 .color(p.text_muted),
@@ -79,8 +103,12 @@ pub fn view_settings<'a>(
                     text(format!("按下防抖：{} ms", app.draft_press_debounce))
                         .size(12)
                         .width(Length::Fixed(120.0)),
-                    slider(0..=50u8, app.draft_press_debounce, Message::PressDebounceChanged)
-                        .width(Length::Fixed(260.0)),
+                    slider(
+                        0..=50u8,
+                        app.draft_press_debounce,
+                        Message::PressDebounceChanged
+                    )
+                    .width(Length::Fixed(260.0)),
                 ]
                 .spacing(10)
                 .align_y(Alignment::Center),
@@ -119,10 +147,20 @@ pub fn view_settings<'a>(
             .align_y(Alignment::Center);
         for m in LIGHT_SLEEP_MINS {
             light_row = light_row.push(
-                button(text(if m == 0 { "永不".to_string() } else { format!("{m} 分钟") }).size(12))
-                    .padding([5, 10])
-                    .style(chip_button_style(app.prefs.dark_mode, cur_light_secs == m * 60))
-                    .on_press(Message::SelectLightSleepMins(m)),
+                button(
+                    text(if m == 0 {
+                        "永不".to_string()
+                    } else {
+                        format!("{m} 分钟")
+                    })
+                    .size(12),
+                )
+                .padding([5, 10])
+                .style(chip_button_style(
+                    app.prefs.dark_mode,
+                    cur_light_secs == m * 60,
+                ))
+                .on_press(Message::SelectLightSleepMins(m)),
             );
         }
 
@@ -131,10 +169,20 @@ pub fn view_settings<'a>(
             .align_y(Alignment::Center);
         for m in DEEP_SLEEP_MINS {
             deep_row = deep_row.push(
-                button(text(if m == 0 { "永不".to_string() } else { format!("{m} 分钟") }).size(12))
-                    .padding([5, 10])
-                    .style(chip_button_style(app.prefs.dark_mode, cur_deep_secs == m * 60))
-                    .on_press(Message::SelectDeepSleepMins(m)),
+                button(
+                    text(if m == 0 {
+                        "永不".to_string()
+                    } else {
+                        format!("{m} 分钟")
+                    })
+                    .size(12),
+                )
+                .padding([5, 10])
+                .style(chip_button_style(
+                    app.prefs.dark_mode,
+                    cur_deep_secs == m * 60,
+                ))
+                .on_press(Message::SelectDeepSleepMins(m)),
             );
         }
 
@@ -154,9 +202,13 @@ pub fn view_settings<'a>(
 
         let power_card = container(
             column![
-                text("电源、无线休眠与硬件统计").size(15).color(p.text_primary),
+                text("电源、无线休眠与硬件统计")
+                    .size(15)
+                    .color(p.text_primary),
                 row![
-                    text(format!("电池状态：{bat_detail}")).size(13).color(p.success),
+                    text(format!("电池状态：{bat_detail}"))
+                        .size(13)
+                        .color(p.success),
                     Space::with_width(Length::Fixed(24.0)),
                     text(format!("累计按键：{} 次", snap.system.total_key_presses))
                         .size(13)

@@ -1,27 +1,74 @@
+<div align="center">
+
 # Rainy75-RS
 
-使用纯 Rust（`iced 0.13` + Windows 原生 Overlapped HID + 系统托盘）重构的 **WOB Rainy75 V2（RainyRT）** 桌面端驱动。单文件 `~8.2 MB`，零 Electron / WebView 运行时开销，事件驱动零空闲重绘（托盘静默内存 ~25 MB、CPU ~0%）。
+**纯 Rust 原生重构的 WOB Rainy75 V2（`RainyRT`）桌面端驱动与 HID 协议库**
 
-## 项目结构
+[![CI](https://github.com/reuteouo-ctrl/rainy75-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/reuteouo-ctrl/rainy75-rs/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-2021%20Edition-orange.svg?logo=rust)](https://www.rust-lang.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg?logo=windows)](https://github.com/reuteouo-ctrl/rainy75-rs/releases)
 
-- `crates/rainy75-core`：Rainy75 V2 完整私有 HID 协议库与 Windows 原生 HID 传输层
-  - 支持 **USB 有线（`0x36B0:0x3075`）** 与 **2.4G 无线接收器（`0x36B0:0x3071`）**，匹配 `UsagePage 0xFF60 / Usage 0x61` 及 256 字节 Report 0
-  - 完整实现 2.4G 在线检测（`0x65`）、转发会话（`0x93`）、无线节流间隔（10ms / 50ms / 100ms）、写事务保护（`0xF7`）与 `SUM16` 校验
-  - 内置只读命令行工具：`rainy75-probe`（硬件快照诊断）、`rainy75-stress`（实机全只读冒烟/压测/并发测试）
-  - 内置单元测试与 20,000 次畸形帧模糊测试（`crates/rainy75-core/tests/robustness_and_fuzz.rs`）
-- `crates/rainy75-gui`：纯 Rust 原生桌面客户端与 Windows 系统托盘
-  - **按键映射**：81 键可视化键盘画布 + 3 项旋钮控制 + 6 层切换 + 分类/搜索键码选择 + 固件保留位保护 + 单键/整层恢复默认
-  - **高级按键**：40 组槽位管理（MT 轻按/长按、TGL 切换保持、SOCD 冲突控制、修饰键覆写）
-  - **灯光控制**：34 种内置主背光灯效、HSV/亮度（0–240）/速度/方向/多彩、实时硬件灯效预览（`0x3F`）、单键自定义静态 RGB（连续 LED 合并写入，自动同步 Caps 双灯 #45/#46）、可选 7×7 点阵灯板支持
-  - **宏编辑器**：20 组全局宏（6556B 动作池，最多 1311 步）与 40 组按键宏绑定（5 种触发/停止模式）
-  - **配置方案**：4 组板载配置切换、扩展槽位启用、异步 JSON 导入与导出（导入前全量校验防半写入）
-  - **系统与托盘设置**：1K/2K/4K/8K 回报率、按下/抬起防抖、浅/深休眠、实时电量/电压与统计、Win 锁 / Mac 模式、恢复出厂设置、深浅主题、最小化到托盘与 Windows 开机自启（配置持久化至 `%APPDATA%\Rainy75-RS\prefs.json`）
+[功能特性](#功能特性) · [实测性能对比](#实测性能对比) · [架构与协议文档](#文档与架构) · [常用命令](#常用开发与测试命令) · [安全说明](#外设安全保障)
 
-> 注：按规划首版不包含固件升级（OTA / Bootloader）功能。
+</div>
+
+---
+
+## 简介
+
+`Rainy75-RS` 使用纯 Rust（[`iced 0.13`](https://github.com/iced-rs/iced) + Windows 原生 Overlapped HID + 系统托盘）完整替代官方 Electron 桌面端驱动（WOBHub）。单文件体积仅 **~8.2 MB**，无 Chromium / WebView2 依赖，采用纯事件驱动架构实现**托盘常驻 ~25 MB 内存、0.0% 静默 CPU**。
+
+## 功能特性
+
+- **双模原生 HID 通信**（`crates/rainy75-core`）
+  - 原生支持 **USB 有线（`0x36B0:0x3075`）** 与 **2.4G 无线接收器（`0x36B0:0x3071`）**，精准匹配 `UsagePage 0xFF60 / Usage 0x61` 及 256 字节 Report 0。
+  - 完整实现 2.4G 在线检测（`0x65`）、转发会话（`0x93`）、无线节流间隔（10 / 50 / 100 ms）、`0xF7` 矩阵扫描写事务保护与 `transport_barrier` 防错位锁。
+- **按键映射与 6 层管理**
+  - 81 键可视化键盘画布 + 3 项旋钮事件（按压 / 正转 / 反转），Layer 0–5 切换，10 分类 + 中英文搜索键码选择器，自动保护固件保留位。
+- **高级按键（40 组槽位）**
+  - 支持 **MT（轻按/长按）**、**TGL（切换保持）**、**SOCD（5 种冲突优先级）**、**修饰键覆写**（槽位 0 保留为固件旋钮长按）。
+- **灯光控制与实时预览**
+  - 34 种内置主背光灯效、HSV / 亮度（`0–240`）/ 速度 / 方向 / 多彩控制。
+  - 支持 **`0x3F` 实时硬件灯效预览**（隐藏至托盘自动停止轮询）、**单键静态自定义 RGB**（连续 LED 合并批量写入，自动同步 Caps `#45/#46` 双指示灯）及可选 **7×7 点阵灯板**。
+- **宏编辑器与板载配置**
+  - 20 组全局宏（6,556 字节共享动作池，上限 1,311 步，安全顺序写入）与 40 组宏绑定（5 种触发/停止模式）。
+  - 4 组板载配置切换、P3/P4 扩展槽位开关、异步 JSON 导出与导入（导入前全量校验防半写入）。
+- **系统参数与 Windows 托盘常驻**
+  - 1K / 2K / 4K / 8K 回报率、按下/抬起防抖、浅/深休眠、扩展电量/电压（`mV`）与累计按键/运行统计、Win 锁 / Mac 模式、二次确认恢复出厂设置。
+  - 系统托盘实时电量与配置提示、右键快切配置、深浅主题、关闭最小化到托盘与开机静默自启（`--minimized`）。
+
+> 注：为保证外设安全，首版刻意不包含固件刷写（OTA / Bootloader）功能。
+
+## 实测性能对比
+
+在 Windows 11 实机连接 Rainy75 V2（USB 固件 `v0.89`）的同机实测结果：
+
+| 运行模式 | 磁盘体积 | 进程数 | 首窗耗时 | 物理内存 (WS) | 私有内存 (Private) | 静默 CPU |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| 官方 WOBHub 2.0.15 (Electron) | 346.17 MB（76 文件） | 4 | 506 ms | 457.0 MB | 571.4 MB | 22.40% |
+| **Rainy75-RS (`wgpu` 默认)** | **8.23 MB（单文件）** | **1** | 360 ms | 169.1 MB | 206.2 MB | **0.00%** |
+| **Rainy75-RS (`tiny-skia` 轻量)** | **8.23 MB（单文件）** | **1** | **50 ms** | **32.9 MB** | **16.4 MB** | **0.78%** |
+| **Rainy75-RS 托盘常驻 (`--minimized`)** | **8.23 MB（单文件）** | **1** | **50 ms** | **24.7 MB** | **14.0 MB** | **0.00%** |
+
+- 全量硬件快照读取（6 层键位 + 40 高级键 + 20 宏 + 82 颗单键 RGB + 系统参数 + 扩展电量）：**`p50 = 60.0 ms`**（实机连续 20 次 100% 一致，抖动 `< 0.1 ms`）。
+- `0x3F` 实时 RGB565 帧读取吞吐：**`500.1 FPS`**（`p50 = 2.00 ms`）。
+
+## 文档与架构
+
+- [docs/PROTOCOL.md](docs/PROTOCOL.md) — WOB Rainy75 V2 (`RainyRT`) 完整 HID 帧协议、寄存器表与 2.4G 事务规范
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 双 Crate 架构图、事件驱动零空转设计与安全边界说明
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 贡献流程与外设安全开发规范
+- [CHANGELOG.md](CHANGELOG.md) — 版本变更记录
+- [SECURITY.md](SECURITY.md) — 内存安全与外设安全策略
 
 ## 常用开发与测试命令
 
 ```powershell
+# 代码格式化与 Clippy 静态检查
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+
 # 运行单元测试 + 20,000 次畸形帧模糊测试（纯内存，不依赖硬件）
 cargo test -p rainy75-core
 
@@ -31,7 +78,16 @@ cargo run -p rainy75-core --bin rainy75-probe
 # 运行 7 项实机全只读冒烟/压测/并发测试（零 Flash 写入）
 cargo run -p rainy75-core --bin rainy75-stress
 
-# 使用超轻量 CPU 渲染（~33 MB 内存）启动 GUI
-$env:ICED_BACKEND = "tiny-skia"
-.\dist\Rainy75-RS.exe
+# 启动桌面端 GUI（可选使用超轻量 CPU 渲染 ~33 MB 内存）
+cargo run -p rainy75-gui
+# $env:ICED_BACKEND = "tiny-skia"; .\dist\Rainy75-RS.exe
 ```
+
+## 外设安全保障
+
+- 所有自动化测试与实机压测工具（`rainy75-probe` / `rainy75-stress`）均严格**只读**，绝不向真实键盘发送写入、扫描暂停或重置指令。
+- 所有写事务均经过全量输入校验与 `transport_barrier` 超时锁定保护；详见 [SECURITY.md](SECURITY.md)。
+
+## License
+
+本项目基于 [MIT License](LICENSE) 开源。本项目为社区独立开发的开源驱动，与 WOBKEY 官方无隶属关系。

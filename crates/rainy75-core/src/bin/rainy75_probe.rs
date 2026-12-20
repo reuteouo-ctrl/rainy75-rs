@@ -55,7 +55,10 @@ fn main() {
                         snap.extra_profiles_enabled[0],
                         snap.extra_profiles_enabled[1]
                     );
-                    println!("系统参数  : {}", format_system_summary(&snap.system, &snap.firmware));
+                    println!(
+                        "系统参数  : {}",
+                        format_system_summary(&snap.system, &snap.firmware)
+                    );
                     println!(
                         "累计统计  : 按键 {} 次 | 运行 {} 秒",
                         snap.system.total_key_presses, snap.system.total_runtime_secs
@@ -87,8 +90,10 @@ fn main() {
                         .enumerate()
                         .filter(|(_, r)| !matches!(r, rainy75_core::AdvancedKeyRecord::Disabled))
                         .count();
-                    let active_macros = snap.macros.iter().filter(|m| !m.actions.is_empty()).count();
-                    let active_bindings = snap.macro_bindings.iter().filter(|b| !b.is_empty()).count();
+                    let active_macros =
+                        snap.macros.iter().filter(|m| !m.actions.is_empty()).count();
+                    let active_bindings =
+                        snap.macro_bindings.iter().filter(|b| !b.is_empty()).count();
                     println!(
                         "高级键/宏 : 已配置高级键 {} 项 | 已定义宏 {} 组（共 {} 动作）| 宏绑定 {} 项",
                         active_adv,

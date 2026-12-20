@@ -206,54 +206,234 @@ pub struct EffectDescriptor {
 }
 
 pub const KEY_LIGHTING_EFFECTS: [EffectDescriptor; 34] = [
-    EffectDescriptor { id: 1, name_zh: "呼吸", family_zh: "单色系" },
-    EffectDescriptor { id: 2, name_zh: "常亮浪潮", family_zh: "单色系" },
-    EffectDescriptor { id: 3, name_zh: "黑夜浪潮", family_zh: "单色系" },
-    EffectDescriptor { id: 4, name_zh: "常亮风车", family_zh: "单色系" },
-    EffectDescriptor { id: 5, name_zh: "黑夜风车", family_zh: "单色系" },
-    EffectDescriptor { id: 6, name_zh: "浓淡漩涡", family_zh: "单色系" },
-    EffectDescriptor { id: 7, name_zh: "明暗漩涡", family_zh: "单色系" },
-    EffectDescriptor { id: 8, name_zh: "色相轮转", family_zh: "彩虹系" },
-    EffectDescriptor { id: 9, name_zh: "彩虹横流", family_zh: "彩虹系" },
-    EffectDescriptor { id: 10, name_zh: "彩虹倾泻", family_zh: "彩虹系" },
-    EffectDescriptor { id: 11, name_zh: "箭羽流光", family_zh: "彩虹系" },
-    EffectDescriptor { id: 12, name_zh: "彩虹归心", family_zh: "彩虹系" },
-    EffectDescriptor { id: 13, name_zh: "双虹聚心", family_zh: "彩虹系" },
-    EffectDescriptor { id: 14, name_zh: "彩虹风车", family_zh: "彩虹系" },
-    EffectDescriptor { id: 15, name_zh: "彩虹漩涡", family_zh: "彩虹系" },
-    EffectDescriptor { id: 16, name_zh: "双生风车", family_zh: "彩虹系" },
-    EffectDescriptor { id: 17, name_zh: "繁花盛开", family_zh: "彩虹系" },
-    EffectDescriptor { id: 18, name_zh: "星雨慢闪", family_zh: "灵动系" },
-    EffectDescriptor { id: 19, name_zh: "彩豆雨落", family_zh: "灵动系" },
-    EffectDescriptor { id: 20, name_zh: "色相摇摆", family_zh: "灵动系" },
-    EffectDescriptor { id: 21, name_zh: "色相波涛", family_zh: "灵动系" },
-    EffectDescriptor { id: 22, name_zh: "像素落雨", family_zh: "灵动系" },
-    EffectDescriptor { id: 23, name_zh: "逐点流光", family_zh: "灵动系" },
-    EffectDescriptor { id: 24, name_zh: "分形脉冲", family_zh: "灵动系" },
-    EffectDescriptor { id: 25, name_zh: "热力键图", family_zh: "游戏系" },
-    EffectDescriptor { id: 26, name_zh: "弹无虚发", family_zh: "游戏系" },
-    EffectDescriptor { id: 27, name_zh: "指尖微光", family_zh: "响应系" },
-    EffectDescriptor { id: 28, name_zh: "一触即发", family_zh: "响应系" },
-    EffectDescriptor { id: 29, name_zh: "十字追光", family_zh: "响应系" },
-    EffectDescriptor { id: 30, name_zh: "彩浪飞溅", family_zh: "响应系" },
-    EffectDescriptor { id: 31, name_zh: "繁星点点", family_zh: "星光系" },
-    EffectDescriptor { id: 32, name_zh: "双色星语", family_zh: "星光系" },
-    EffectDescriptor { id: 33, name_zh: "常亮星语", family_zh: "星光系" },
-    EffectDescriptor { id: 34, name_zh: "潺潺溪流", family_zh: "单色系" },
+    EffectDescriptor {
+        id: 1,
+        name_zh: "呼吸",
+        family_zh: "单色系",
+    },
+    EffectDescriptor {
+        id: 2,
+        name_zh: "常亮浪潮",
+        family_zh: "单色系",
+    },
+    EffectDescriptor {
+        id: 3,
+        name_zh: "黑夜浪潮",
+        family_zh: "单色系",
+    },
+    EffectDescriptor {
+        id: 4,
+        name_zh: "常亮风车",
+        family_zh: "单色系",
+    },
+    EffectDescriptor {
+        id: 5,
+        name_zh: "黑夜风车",
+        family_zh: "单色系",
+    },
+    EffectDescriptor {
+        id: 6,
+        name_zh: "浓淡漩涡",
+        family_zh: "单色系",
+    },
+    EffectDescriptor {
+        id: 7,
+        name_zh: "明暗漩涡",
+        family_zh: "单色系",
+    },
+    EffectDescriptor {
+        id: 8,
+        name_zh: "色相轮转",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 9,
+        name_zh: "彩虹横流",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 10,
+        name_zh: "彩虹倾泻",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 11,
+        name_zh: "箭羽流光",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 12,
+        name_zh: "彩虹归心",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 13,
+        name_zh: "双虹聚心",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 14,
+        name_zh: "彩虹风车",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 15,
+        name_zh: "彩虹漩涡",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 16,
+        name_zh: "双生风车",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 17,
+        name_zh: "繁花盛开",
+        family_zh: "彩虹系",
+    },
+    EffectDescriptor {
+        id: 18,
+        name_zh: "星雨慢闪",
+        family_zh: "灵动系",
+    },
+    EffectDescriptor {
+        id: 19,
+        name_zh: "彩豆雨落",
+        family_zh: "灵动系",
+    },
+    EffectDescriptor {
+        id: 20,
+        name_zh: "色相摇摆",
+        family_zh: "灵动系",
+    },
+    EffectDescriptor {
+        id: 21,
+        name_zh: "色相波涛",
+        family_zh: "灵动系",
+    },
+    EffectDescriptor {
+        id: 22,
+        name_zh: "像素落雨",
+        family_zh: "灵动系",
+    },
+    EffectDescriptor {
+        id: 23,
+        name_zh: "逐点流光",
+        family_zh: "灵动系",
+    },
+    EffectDescriptor {
+        id: 24,
+        name_zh: "分形脉冲",
+        family_zh: "灵动系",
+    },
+    EffectDescriptor {
+        id: 25,
+        name_zh: "热力键图",
+        family_zh: "游戏系",
+    },
+    EffectDescriptor {
+        id: 26,
+        name_zh: "弹无虚发",
+        family_zh: "游戏系",
+    },
+    EffectDescriptor {
+        id: 27,
+        name_zh: "指尖微光",
+        family_zh: "响应系",
+    },
+    EffectDescriptor {
+        id: 28,
+        name_zh: "一触即发",
+        family_zh: "响应系",
+    },
+    EffectDescriptor {
+        id: 29,
+        name_zh: "十字追光",
+        family_zh: "响应系",
+    },
+    EffectDescriptor {
+        id: 30,
+        name_zh: "彩浪飞溅",
+        family_zh: "响应系",
+    },
+    EffectDescriptor {
+        id: 31,
+        name_zh: "繁星点点",
+        family_zh: "星光系",
+    },
+    EffectDescriptor {
+        id: 32,
+        name_zh: "双色星语",
+        family_zh: "星光系",
+    },
+    EffectDescriptor {
+        id: 33,
+        name_zh: "常亮星语",
+        family_zh: "星光系",
+    },
+    EffectDescriptor {
+        id: 34,
+        name_zh: "潺潺溪流",
+        family_zh: "单色系",
+    },
 ];
 
 pub const MATRIX_LIGHTING_EFFECTS: [EffectDescriptor; 11] = [
-    EffectDescriptor { id: 1, name_zh: "按键回响", family_zh: "互动" },
-    EffectDescriptor { id: 2, name_zh: "WOB 跑马灯", family_zh: "文字" },
-    EffectDescriptor { id: 3, name_zh: "心跳律动", family_zh: "情感" },
-    EffectDescriptor { id: 4, name_zh: "心形涟漪", family_zh: "情感" },
-    EffectDescriptor { id: 5, name_zh: "吃豆人", family_zh: "像素" },
-    EffectDescriptor { id: 6, name_zh: "拔剑出鞘", family_zh: "像素" },
-    EffectDescriptor { id: 7, name_zh: "准星脉冲", family_zh: "游戏" },
-    EffectDescriptor { id: 8, name_zh: "准星旋转", family_zh: "游戏" },
-    EffectDescriptor { id: 9, name_zh: "坦克大战", family_zh: "游戏" },
-    EffectDescriptor { id: 10, name_zh: "天气轮换", family_zh: "自然" },
-    EffectDescriptor { id: 11, name_zh: "细雨绵绵", family_zh: "自然" },
+    EffectDescriptor {
+        id: 1,
+        name_zh: "按键回响",
+        family_zh: "互动",
+    },
+    EffectDescriptor {
+        id: 2,
+        name_zh: "WOB 跑马灯",
+        family_zh: "文字",
+    },
+    EffectDescriptor {
+        id: 3,
+        name_zh: "心跳律动",
+        family_zh: "情感",
+    },
+    EffectDescriptor {
+        id: 4,
+        name_zh: "心形涟漪",
+        family_zh: "情感",
+    },
+    EffectDescriptor {
+        id: 5,
+        name_zh: "吃豆人",
+        family_zh: "像素",
+    },
+    EffectDescriptor {
+        id: 6,
+        name_zh: "拔剑出鞘",
+        family_zh: "像素",
+    },
+    EffectDescriptor {
+        id: 7,
+        name_zh: "准星脉冲",
+        family_zh: "游戏",
+    },
+    EffectDescriptor {
+        id: 8,
+        name_zh: "准星旋转",
+        family_zh: "游戏",
+    },
+    EffectDescriptor {
+        id: 9,
+        name_zh: "坦克大战",
+        family_zh: "游戏",
+    },
+    EffectDescriptor {
+        id: 10,
+        name_zh: "天气轮换",
+        family_zh: "自然",
+    },
+    EffectDescriptor {
+        id: 11,
+        name_zh: "细雨绵绵",
+        family_zh: "自然",
+    },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,8 +476,9 @@ impl SocdMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum AdvancedKeyRecord {
+    #[default]
     Disabled,
     ModTap {
         layer: u8,
@@ -324,12 +505,6 @@ pub enum AdvancedKeyRecord {
         output_modifiers: u8,
         output_keycode: i16,
     },
-}
-
-impl Default for AdvancedKeyRecord {
-    fn default() -> Self {
-        Self::Disabled
-    }
 }
 
 impl AdvancedKeyRecord {
@@ -575,21 +750,11 @@ impl MacroBinding {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct FirmwareInfo {
     pub main_version: [u8; 3],
     pub receiver_version: Option<[u8; 3]>,
     pub ips_version: Option<[u8; 3]>,
-}
-
-impl Default for FirmwareInfo {
-    fn default() -> Self {
-        Self {
-            main_version: [0, 0, 0],
-            receiver_version: None,
-            ips_version: None,
-        }
-    }
 }
 
 impl FirmwareInfo {
@@ -651,15 +816,15 @@ pub struct DeviceSnapshot {
     pub product_name: String,
     pub firmware: FirmwareInfo,
     pub battery: Option<BatteryInfo>,
-    pub active_profile: u8,         // 0..=3
-    pub extra_profiles_enabled: [bool; 2], // profile 2, profile 3
-    pub keymap: Vec<Vec<i16>>,      // 6 layers x 84 keycodes
+    pub active_profile: u8,                    // 0..=3
+    pub extra_profiles_enabled: [bool; 2],     // profile 2, profile 3
+    pub keymap: Vec<Vec<i16>>,                 // 6 layers x 84 keycodes
     pub advanced_keys: Vec<AdvancedKeyRecord>, // 40 slots
     pub macro_bindings: Vec<MacroBinding>,     // 40 slots
     pub macros: Vec<MacroSlot>,                // 20 global slots
     pub key_lighting: LightingConfig,
-    pub key_custom_rgb: Vec<[u8; 3]>,  // 82 RGB888
-    pub key_static_flags: Vec<bool>,   // 82 flags
+    pub key_custom_rgb: Vec<[u8; 3]>, // 82 RGB888
+    pub key_static_flags: Vec<bool>,  // 82 flags
     pub matrix_lighting: LightingConfig,
     pub matrix_custom_rgb: Vec<[u8; 3]>, // 49 RGB888
     pub matrix_static_flags: Vec<bool>,  // 49 flags

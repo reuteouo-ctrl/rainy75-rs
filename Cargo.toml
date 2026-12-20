@@ -9,6 +9,10 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/reuteouo-ctrl/rainy75-rs"
+description = "Pure-Rust native desktop driver and HID protocol library for WOB Rainy75 V2 (RainyRT)"
+keywords = ["wobkey", "rainy75", "hid", "keyboard", "iced"]
+categories = ["hardware-support", "gui"]
 
 [profile.release]
 opt-level = "s"

@@ -28,7 +28,7 @@ pub fn generate_app_icon_rgba() -> (Vec<u8>, u32, u32) {
 
     for y in 2..30 {
         for x in 2..30 {
-            let corner = (x < 5 || x >= 27) && (y < 5 || y >= 27);
+            let corner = !(5..27).contains(&x) && !(5..27).contains(&y);
             if corner {
                 continue;
             }

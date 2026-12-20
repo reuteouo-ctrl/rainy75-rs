@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::mouse;
-use iced::widget::canvas::{self, event::Status as CanvasStatus, Canvas, Frame, Geometry, Path, Stroke, Text};
+use iced::widget::canvas::{
+    self, event::Status as CanvasStatus, Canvas, Frame, Geometry, Path, Stroke, Text,
+};
 use iced::{Color, Element, Font, Length, Point, Rectangle, Renderer, Size, Theme};
 use rainy75_core::{
     default_keycode, is_firmware_reserved, keycode_short_label, AdvancedKeyRecord, DeviceSnapshot,
@@ -190,17 +192,22 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
             let def_code = default_keycode(self.layer, idx, self.snapshot.system.mac_mode);
             let is_modified = current_code != def_code;
 
-            let has_adv = self.snapshot.advanced_keys.iter().skip(1).any(|r| match *r {
-                AdvancedKeyRecord::ModTap { layer, key1, .. }
-                | AdvancedKeyRecord::ToggleHold { layer, key1, .. }
-                | AdvancedKeyRecord::KeyOverride { layer, key1, .. } => {
-                    layer == self.layer && key1 as usize == idx
-                }
-                AdvancedKeyRecord::Socd {
-                    layer, key1, key2, ..
-                } => layer == self.layer && (key1 as usize == idx || key2 as usize == idx),
-                AdvancedKeyRecord::Disabled => false,
-            });
+            let has_adv = self
+                .snapshot
+                .advanced_keys
+                .iter()
+                .skip(1)
+                .any(|r| match *r {
+                    AdvancedKeyRecord::ModTap { layer, key1, .. }
+                    | AdvancedKeyRecord::ToggleHold { layer, key1, .. }
+                    | AdvancedKeyRecord::KeyOverride { layer, key1, .. } => {
+                        layer == self.layer && key1 as usize == idx
+                    }
+                    AdvancedKeyRecord::Socd {
+                        layer, key1, key2, ..
+                    } => layer == self.layer && (key1 as usize == idx || key2 as usize == idx),
+                    AdvancedKeyRecord::Disabled => false,
+                });
 
             // Determine LED color if showing lighting
             let led_rgb: Option<[u8; 3]> = match self.mode {
@@ -208,14 +215,26 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
                     .realtime_leds
                     .and_then(|arr| arr.get(led).copied())
                     .or_else(|| {
-                        if self.snapshot.key_static_flags.get(led).copied().unwrap_or(false) {
+                        if self
+                            .snapshot
+                            .key_static_flags
+                            .get(led)
+                            .copied()
+                            .unwrap_or(false)
+                        {
                             self.snapshot.key_custom_rgb.get(led).copied()
                         } else {
                             None
                         }
                     }),
                 KeyboardVisualMode::PerKeyRgb => {
-                    if self.snapshot.key_static_flags.get(led).copied().unwrap_or(false) {
+                    if self
+                        .snapshot
+                        .key_static_flags
+                        .get(led)
+                        .copied()
+                        .unwrap_or(false)
+                    {
                         self.snapshot.key_custom_rgb.get(led).copied()
                     } else {
                         None
@@ -265,9 +284,8 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
 
             // Top-left physical legend (small muted) when remapped
             let mapped_label = keycode_short_label(current_code);
-            let show_sub = self.mode == KeyboardVisualMode::Keymap
-                && mapped_label != k.legend
-                && unit >= 42.0;
+            let show_sub =
+                self.mode == KeyboardVisualMode::Keymap && mapped_label != k.legend && unit >= 42.0;
 
             if show_sub {
                 frame.fill_text(Text {
@@ -331,6 +349,7 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn view_keyboard<'a>(
     snapshot: &'a DeviceSnapshot,
     layer: u8,

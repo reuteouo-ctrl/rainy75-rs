@@ -11,7 +11,9 @@ use tokio::sync::mpsc as async_mpsc;
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub enum WorkerCommand {
-    ScanAndConnect { preferred_path: Option<String> },
+    ScanAndConnect {
+        preferred_path: Option<String>,
+    },
     Disconnect,
     RefreshSnapshot,
     SetKey {
@@ -26,25 +28,57 @@ pub enum WorkerCommand {
         mac_mode: bool,
         main_fw_rev: u32,
     },
-    SetAdvancedKey { slot: usize, record: AdvancedKeyRecord },
+    SetAdvancedKey {
+        slot: usize,
+        record: AdvancedKeyRecord,
+    },
     SetKeyLighting(LightingConfig),
-    SetPerKeyRgb { keys: Vec<usize>, rgb: [u8; 3], static_enabled: bool },
+    SetPerKeyRgb {
+        keys: Vec<usize>,
+        rgb: [u8; 3],
+        static_enabled: bool,
+    },
     ClearAllPerKeyStatic,
     SetMatrixLighting(LightingConfig),
-    SetMatrixPixel { index: usize, rgb: [u8; 3], static_enabled: bool },
+    SetMatrixPixel {
+        index: usize,
+        rgb: [u8; 3],
+        static_enabled: bool,
+    },
     ClearAllMatrixStatic,
     SetLivePreview(bool),
     SaveMacros(Vec<MacroSlot>),
-    SetMacroBinding { slot: usize, binding: MacroBinding },
-    ClearMacroBinding { slot: usize },
+    SetMacroBinding {
+        slot: usize,
+        binding: MacroBinding,
+    },
+    ClearMacroBinding {
+        slot: usize,
+    },
     SwitchProfile(u8),
-    SetExtraProfiles { p2: bool, p3: bool },
+    SetExtraProfiles {
+        p2: bool,
+        p3: bool,
+    },
     SetPollingRate(PollingRate),
-    SetSleepTimers { light_secs: u16, deep_secs: u16 },
-    SetDebounceAll { press_ms: u8, release_ms: u8 },
-    SetMacAndWinlock { mac_mode: bool, win_locked: bool, mac_changed: bool },
+    SetSleepTimers {
+        light_secs: u16,
+        deep_secs: u16,
+    },
+    SetDebounceAll {
+        press_ms: u8,
+        release_ms: u8,
+    },
+    SetMacAndWinlock {
+        mac_mode: bool,
+        win_locked: bool,
+        mac_changed: bool,
+    },
     FactoryReset,
-    ImportProfileJson { json: String, main_fw_rev: u32 },
+    ImportProfileJson {
+        json: String,
+        main_fw_rev: u32,
+    },
     Shutdown,
 }
 
@@ -91,7 +125,11 @@ pub fn spawn_device_worker() -> (DeviceWorkerHandle, async_mpsc::Receiver<Worker
         let mut last_preview_poll = Instant::now();
 
         loop {
-            let wait_ms = if live_preview && client.is_some() { 40 } else { 120 };
+            let wait_ms = if live_preview && client.is_some() {
+                40
+            } else {
+                120
+            };
             match cmd_rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 Ok(WorkerCommand::Shutdown) => break,
                 Ok(cmd) => {
@@ -153,7 +191,9 @@ pub fn spawn_device_worker() -> (DeviceWorkerHandle, async_mpsc::Receiver<Worker
                         Ok(b) => {
                             let _ = ev_tx.try_send(WorkerEvent::BatteryUpdated(b));
                         }
-                        Err(e @ (RainyError::Disconnected(_) | RainyError::TransportBarrier(_))) => {
+                        Err(
+                            e @ (RainyError::Disconnected(_) | RainyError::TransportBarrier(_)),
+                        ) => {
                             fatal_disconnect = Some(e.to_string());
                         }
                         Err(_) => {}
@@ -172,7 +212,9 @@ pub fn spawn_device_worker() -> (DeviceWorkerHandle, async_mpsc::Receiver<Worker
                             // Non-blocking try_send coalesces/drops frames if UI is saturated.
                             let _ = ev_tx.try_send(WorkerEvent::RealtimeRgb(leds));
                         }
-                        Err(e @ (RainyError::Disconnected(_) | RainyError::TransportBarrier(_))) => {
+                        Err(
+                            e @ (RainyError::Disconnected(_) | RainyError::TransportBarrier(_)),
+                        ) => {
                             fatal_disconnect = Some(e.to_string());
                         }
                         Err(_) => {}
@@ -253,10 +295,7 @@ fn handle_command(
                                     }
                                 },
                                 Err(e) => {
-                                    send_important(
-                                        ev_tx,
-                                        WorkerEvent::Disconnected(e.to_string()),
-                                    );
+                                    send_important(ev_tx, WorkerEvent::Disconnected(e.to_string()));
                                 }
                             }
                         }
@@ -264,7 +303,8 @@ fn handle_command(
                             send_important(
                                 ev_tx,
                                 WorkerEvent::Disconnected(
-                                    "未检测到 Rainy75 V2（请插入 USB 线或 2.4G 接收器）".to_string(),
+                                    "未检测到 Rainy75 V2（请插入 USB 线或 2.4G 接收器）"
+                                        .to_string(),
                                 ),
                             );
                         }
@@ -328,9 +368,13 @@ fn handle_command(
                     keys,
                     rgb,
                     static_enabled,
-                } => c
-                    .set_per_key_rgb(&keys, rgb, static_enabled)
-                    .map(|()| (Some(format!("已更新 {} 个按键灯光", keys.len())), true, false)),
+                } => c.set_per_key_rgb(&keys, rgb, static_enabled).map(|()| {
+                    (
+                        Some(format!("已更新 {} 个按键灯光", keys.len())),
+                        true,
+                        false,
+                    )
+                }),
                 WorkerCommand::ClearAllPerKeyStatic => c
                     .clear_all_per_key_static()
                     .map(|()| (Some("所有按键已恢复动态灯效".into()), true, false)),
@@ -358,9 +402,13 @@ fn handle_command(
                 WorkerCommand::ClearMacroBinding { slot } => c
                     .clear_macro_binding(slot)
                     .map(|()| (Some("宏绑定已解除".into()), true, false)),
-                WorkerCommand::SwitchProfile(p) => c
-                    .switch_profile(p)
-                    .map(|()| (Some(format!("已切换至配置 {}", (p as usize) + 1)), true, false)),
+                WorkerCommand::SwitchProfile(p) => c.switch_profile(p).map(|()| {
+                    (
+                        Some(format!("已切换至配置 {}", (p as usize) + 1)),
+                        true,
+                        false,
+                    )
+                }),
                 WorkerCommand::SetExtraProfiles { p2, p3 } => c
                     .set_extra_profiles_enabled(p2, p3)
                     .map(|()| (Some("扩展配置槽位已更新".into()), true, false)),
@@ -378,7 +426,9 @@ fn handle_command(
                     release_ms,
                 } => c.set_debounce_all(press_ms, release_ms).map(|()| {
                     (
-                        Some(format!("防抖已设为 按下 {press_ms}ms / 抬起 {release_ms}ms")),
+                        Some(format!(
+                            "防抖已设为 按下 {press_ms}ms / 抬起 {release_ms}ms"
+                        )),
                         true,
                         false,
                     )

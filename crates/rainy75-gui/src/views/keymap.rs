@@ -1,6 +1,4 @@
-use iced::widget::{
-    button, column, container, row, scrollable, text, text_input, Space,
-};
+use iced::widget::{button, column, container, row, scrollable, text, text_input, Space};
 use iced::{Alignment, Element, Length};
 use rainy75_core::{
     is_firmware_reserved, key_position_name, keycode_display_name, keycode_short_label,
@@ -33,7 +31,10 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         layer_row = layer_row.push(
             button(text(label).size(12))
                 .padding([6, 10])
-                .style(chip_button_style(app.prefs.dark_mode, app.active_layer == l))
+                .style(chip_button_style(
+                    app.prefs.dark_mode,
+                    app.active_layer == l,
+                ))
                 .on_press(Message::SelectLayer(l)),
         );
     }
@@ -84,7 +85,10 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         knob_row = knob_row.push(
             button(text(label).size(12))
                 .padding([5, 10])
-                .style(chip_button_style(app.prefs.dark_mode, app.selected_key == idx))
+                .style(chip_button_style(
+                    app.prefs.dark_mode,
+                    app.selected_key == idx,
+                ))
                 .on_press(Message::SelectKey(idx)),
         );
     }
@@ -137,11 +141,14 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         );
     }
 
-    let search = text_input("搜索键码或中文名（如 音量 / Esc / 蓝牙 / F1）...", &app.keycode_search)
-        .on_input(Message::KeycodeSearchChanged)
-        .padding(8)
-        .size(13)
-        .width(Length::Fixed(280.0));
+    let search = text_input(
+        "搜索键码或中文名（如 音量 / Esc / 蓝牙 / F1）...",
+        &app.keycode_search,
+    )
+    .on_input(Message::KeycodeSearchChanged)
+    .padding(8)
+    .size(13)
+    .width(Length::Fixed(280.0));
 
     let q = app.keycode_search.trim().to_lowercase();
     let filtered: Vec<_> = KEYCODE_CATALOG
