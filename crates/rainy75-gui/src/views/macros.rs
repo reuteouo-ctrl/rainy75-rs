@@ -1,0 +1,359 @@
+use std::fmt;
+
+use iced::widget::{
+    button, column, container, pick_list, row, scrollable, text, text_input, toggler, Space,
+};
+use iced::{Alignment, Element, Length};
+use rainy75_core::{
+    is_basic_output, key_position_name, keycode_display_name, DeviceSnapshot, MacroStopType,
+    KEYCODE_CATALOG, KEY_COUNT_TOTAL, MACRO_MAX_ACTIONS,
+};
+
+use crate::state::{Message, RainyApp};
+use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BasicKeyPick(i16);
+
+impl fmt::Display for BasicKeyPick {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ({})", keycode_display_name(self.0), self.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PhysicalKeyPick(u8);
+
+impl fmt::Display for PhysicalKeyPick {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{} {}", self.0, key_position_name(self.0 as usize))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct StopPick(MacroStopType);
+
+impl fmt::Display for StopPick {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0.label_zh())
+    }
+}
+
+pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'a, Message> {
+    let p = palette(app.prefs.dark_mode);
+    let total_actions: usize = app.draft_macros.iter().map(|m| m.actions.len()).sum();
+
+    // Left panel: 20 Global Macro slots
+    let mut slot_col = column![].spacing(5);
+    for (idx, m) in app.draft_macros.iter().enumerate() {
+        let selected = app.selected_macro == idx;
+        let status = if m.actions.is_empty() {
+            "空".to_string()
+        } else {
+            format!(
+                "{} 步 · {}",
+                m.actions.len(),
+                if m.enabled { "启用" } else { "禁用" }
+            )
+        };
+        slot_col = slot_col.push(
+            button(
+                row![
+                    text(format!("宏 M{}", idx + 1)).size(13),
+                    Space::with_width(Length::Fill),
+                    text(status).size(11).color(if selected {
+                        iced::Color::from_rgb(0.05, 0.08, 0.12)
+                    } else {
+                        p.text_muted
+                    }),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .width(Length::Fill)
+            .padding([7, 10])
+            .style(chip_button_style(app.prefs.dark_mode, selected))
+            .on_press(Message::SelectMacroSlot(idx)),
+        );
+    }
+
+    let left_panel = container(
+        column![
+            text("全局宏库（20 组）").size(14).color(p.text_primary),
+            text(format!("动作池用量：{total_actions} / {MACRO_MAX_ACTIONS}"))
+                .size(12)
+                .color(if total_actions > MACRO_MAX_ACTIONS {
+                    p.danger
+                } else {
+                    p.accent
+                }),
+            scrollable(slot_col).height(Length::Fill),
+            button(text(if app.macros_dirty {
+                "保存全部宏到键盘 *"
+            } else {
+                "保存全部宏到键盘"
+            }).size(13))
+                .width(Length::Fill)
+                .padding([9, 12])
+                .style(chip_button_style(app.prefs.dark_mode, true))
+                .on_press(Message::SaveAllMacros),
+        ]
+        .spacing(10),
+    )
+    .width(Length::Fixed(225.0))
+    .height(Length::Fill)
+    .padding(14)
+    .style(card_style(app.prefs.dark_mode));
+
+    // Center panel: Selected macro action sequence editor
+    let cur_macro = app
+        .draft_macros
+        .get(app.selected_macro)
+        .cloned()
+        .unwrap_or_default();
+
+    let basic_keys: Vec<BasicKeyPick> = KEYCODE_CATALOG
+        .iter()
+        .filter(|k| is_basic_output(k.code))
+        .map(|k| BasicKeyPick(k.code))
+        .collect();
+
+    let add_bar = column![
+        row![
+            text(format!("编辑宏 M{}", app.selected_macro + 1))
+                .size(15)
+                .color(p.text_primary),
+            Space::with_width(Length::Fill),
+            toggler(cur_macro.enabled)
+                .label("启用此宏")
+                .on_toggle(Message::MacroToggleEnabled)
+                .text_size(12),
+            button(text("清空动作").size(12))
+                .padding([5, 10])
+                .style(danger_button_style(app.prefs.dark_mode))
+                .on_press(Message::MacroClearActions),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
+        row![
+            pick_list(basic_keys, Some(BasicKeyPick(app.macro_new_key)), |k| {
+                Message::MacroNewActionKey(k.0)
+            })
+            .width(Length::Fixed(185.0)),
+            text("延迟(ms):").size(12).color(p.text_muted),
+            text_input("20", &app.macro_new_delay)
+                .on_input(Message::MacroNewActionDelay)
+                .padding(6)
+                .size(12)
+                .width(Length::Fixed(65.0)),
+            button(text("+ 完整点击").size(12))
+                .padding([6, 10])
+                .style(chip_button_style(app.prefs.dark_mode, true))
+                .on_press(Message::MacroAddTapAction),
+            button(text("+ 按下").size(12))
+                .padding([6, 8])
+                .style(chip_button_style(app.prefs.dark_mode, false))
+                .on_press(Message::MacroAddSingleAction(true)),
+            button(text("+ 抬起").size(12))
+                .padding([6, 8])
+                .style(chip_button_style(app.prefs.dark_mode, false))
+                .on_press(Message::MacroAddSingleAction(false)),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(10);
+
+    let mut action_rows = column![].spacing(5);
+    if cur_macro.actions.is_empty() {
+        action_rows = action_rows.push(
+            text("暂无动作。请在上方选择按键并点击「+ 完整点击」添加宏序列，完成后点击左下角「保存全部宏到键盘」。")
+                .size(12)
+                .color(p.text_muted),
+        );
+    } else {
+        for (i, a) in cur_macro.actions.iter().enumerate() {
+            let state_badge = if a.pressed { "▼ 按下" } else { "▲ 抬起" };
+            let state_col = if a.pressed { p.accent } else { p.success };
+            action_rows = action_rows.push(
+                container(
+                    row![
+                        text(format!("#{}", i + 1)).size(12).color(p.text_muted),
+                        text(state_badge).size(12).color(state_col),
+                        text(keycode_display_name(a.keycode)).size(13).color(p.text_primary),
+                        Space::with_width(Length::Fill),
+                        text(format!("延迟 {} ms", a.delay_ms))
+                            .size(12)
+                            .color(p.text_muted),
+                        button(text("↑").size(11))
+                            .padding([3, 7])
+                            .style(chip_button_style(app.prefs.dark_mode, false))
+                            .on_press(Message::MacroMoveActionUp(i)),
+                        button(text("↓").size(11))
+                            .padding([3, 7])
+                            .style(chip_button_style(app.prefs.dark_mode, false))
+                            .on_press(Message::MacroMoveActionDown(i)),
+                        button(text("删").size(11))
+                            .padding([3, 7])
+                            .style(danger_button_style(app.prefs.dark_mode))
+                            .on_press(Message::MacroDeleteAction(i)),
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+                )
+                .padding([6, 10])
+                .width(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(iced::Background::Color(p.bg_elevated)),
+                    border: iced::Border {
+                        color: p.border,
+                        width: 1.0,
+                        radius: 8.0.into(),
+                    },
+                    ..Default::default()
+                }),
+            );
+        }
+    }
+
+    let center_panel = container(
+        column![add_bar, scrollable(action_rows).height(Length::Fill)].spacing(12),
+    )
+    .width(Length::FillPortion(3))
+    .height(Length::Fill)
+    .padding(14)
+    .style(card_style(app.prefs.dark_mode));
+
+    // Right panel: Profile Macro Bindings (40 slots)
+    let all_keys: Vec<PhysicalKeyPick> = (0..KEY_COUNT_TOTAL as u8).map(PhysicalKeyPick).collect();
+    let stop_opts: Vec<StopPick> = MacroStopType::ALL.into_iter().map(StopPick).collect();
+
+    let mut layer_row = row![].spacing(4);
+    for l in 0..6u8 {
+        layer_row = layer_row.push(
+            button(text(format!("L{l}")).size(11))
+                .padding([4, 7])
+                .style(chip_button_style(app.prefs.dark_mode, app.bind_layer == l))
+                .on_press(Message::BindLayerChanged(l)),
+        );
+    }
+
+    let mut bind_list = column![].spacing(6);
+    let mut active_cnt = 0usize;
+    for (slot_idx, b) in snap.macro_bindings.iter().enumerate() {
+        if b.is_empty() {
+            continue;
+        }
+        active_cnt += 1;
+        bind_list = bind_list.push(
+            container(
+                row![
+                    column![
+                        text(format!(
+                            "L{} {} → 宏 M{}",
+                            b.layer,
+                            key_position_name(b.key as usize),
+                            (b.macro_index as usize) + 1
+                        ))
+                        .size(12)
+                        .color(p.text_primary),
+                        text(format!(
+                            "{}{}",
+                            b.stop_type.label_zh(),
+                            if b.stop_type == MacroStopType::RepeatCount {
+                                format!(" ({} 次)", b.repeat_count)
+                            } else {
+                                String::new()
+                            }
+                        ))
+                        .size(11)
+                        .color(p.text_muted),
+                    ]
+                    .spacing(2),
+                    Space::with_width(Length::Fill),
+                    button(text("解绑").size(11))
+                        .padding([4, 8])
+                        .style(danger_button_style(app.prefs.dark_mode))
+                        .on_press(Message::ClearMacroBinding(slot_idx)),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .padding(8)
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(iced::Background::Color(p.bg_elevated)),
+                border: iced::Border {
+                    color: p.border,
+                    width: 1.0,
+                    radius: 8.0.into(),
+                },
+                ..Default::default()
+            }),
+        );
+    }
+    if active_cnt == 0 {
+        bind_list = bind_list.push(
+            text("当前配置下尚未绑定任何按键宏。")
+                .size(12)
+                .color(p.text_muted),
+        );
+    }
+
+    let mut bind_form = column![
+        text(format!("将宏 M{} 绑定到按键", app.selected_macro + 1))
+            .size(14)
+            .color(p.text_primary),
+        layer_row,
+        pick_list(all_keys, Some(PhysicalKeyPick(app.bind_key)), |k| {
+            Message::BindKeyChanged(k.0)
+        })
+        .width(Length::Fill),
+        pick_list(stop_opts, Some(StopPick(app.bind_stop_type)), |s| {
+            Message::BindStopTypeChanged(s.0)
+        })
+        .width(Length::Fill),
+    ]
+    .spacing(8);
+
+    if app.bind_stop_type == MacroStopType::RepeatCount {
+        bind_form = bind_form.push(
+            row![
+                text("重复次数：").size(12).color(p.text_muted),
+                text_input("3", &app.bind_repeat)
+                    .on_input(Message::BindRepeatChanged)
+                    .padding(6)
+                    .size(12)
+                    .width(Length::Fixed(80.0)),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        );
+    }
+
+    bind_form = bind_form.push(
+        button(text("绑定到键盘").size(12))
+            .width(Length::Fill)
+            .padding([8, 12])
+            .style(chip_button_style(app.prefs.dark_mode, true))
+            .on_press(Message::CreateMacroBinding),
+    );
+
+    let right_panel = container(
+        column![
+            bind_form,
+            text(format!("已绑定列表 ({active_cnt}/40)"))
+                .size(13)
+                .color(p.text_muted),
+            scrollable(bind_list).height(Length::Fill),
+        ]
+        .spacing(12),
+    )
+    .width(Length::Fixed(275.0))
+    .height(Length::Fill)
+    .padding(14)
+    .style(card_style(app.prefs.dark_mode));
+
+    row![left_panel, center_panel, right_panel]
+        .spacing(12)
+        .height(Length::Fill)
+        .into()
+}
