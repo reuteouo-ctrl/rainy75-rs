@@ -18,13 +18,17 @@ Because this project communicates directly with mechanical keyboard flash memory
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 
-# Run unit + 20,000-frame fuzz/robustness tests (no hardware required)
+# Run unit + 20,000-frame fuzz/robustness tests (cross-platform, no hardware required)
 cargo test -p rainy75-core
 
-# Read-only hardware smoke & stress verification (optional, requires Rainy75 V2)
+# Read-only hardware smoke & stress verification (Windows only, requires Rainy75 V2)
 cargo run -p rainy75-core --bin rainy75-probe
 cargo run -p rainy75-core --bin rainy75-stress
 ```
+
+> **Note for Linux / macOS contributors**: `rainy75-core` includes a non-Windows HID stub so `cargo test -p rainy75-core` and `cargo clippy -p rainy75-core --all-targets -- -D warnings` run natively without Windows.
+>
+> **Optional crates.io mirror (Mainland China)**: Copy `.cargo/config.toml.example` to `.cargo/config.toml` (gitignored) to enable the `rsproxy` sparse mirror.
 
 ## Commit Convention
 

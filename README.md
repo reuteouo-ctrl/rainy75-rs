@@ -9,7 +9,7 @@
 [![Rust](https://img.shields.io/badge/Rust-2021%20Edition-orange.svg?logo=rust)](https://www.rust-lang.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg?logo=windows)](https://github.com/reuteouo-ctrl/rainy75-rs/releases)
 
-[功能特性](#功能特性) · [实测性能对比](#实测性能对比) · [架构与协议文档](#文档与架构) · [常用命令](#常用开发与测试命令) · [安全说明](#外设安全保障)
+[下载与使用](#下载与使用) · [功能特性](#功能特性) · [实测性能对比](#实测性能对比) · [架构与协议文档](#文档与架构) · [常用命令](#常用开发与测试命令) · [安全说明](#外设安全保障)
 
 </div>
 
@@ -18,6 +18,14 @@
 ## 简介
 
 `Rainy75-RS` 使用纯 Rust（[`iced 0.13`](https://github.com/iced-rs/iced) + Windows 原生 Overlapped HID + 系统托盘）完整替代官方 Electron 桌面端驱动（WOBHub）。单文件体积仅 **~8.2 MB**，无 Chromium / WebView2 依赖，采用纯事件驱动架构实现**托盘常驻 ~25 MB 内存、0.0% 静默 CPU**。
+
+## 下载与使用
+
+1. 前往 [GitHub Releases](https://github.com/reuteouo-ctrl/rainy75-rs/releases) 下载最新版本的 `Rainy75-RS.exe`（可对照 `SHA256SUMS.txt` 校验文件完整性）。
+2. 运行前请先完全退出官方 WOBHub（避免占用同一 HID 通信接口），通过 USB 有线或 2.4G 接收器连接 Rainy75 V2 后直接双击运行，无需安装。
+3. 常用启动选项：
+   - 静默启动到系统托盘：`.\Rainy75-RS.exe --minimized`
+   - 启用超轻量 CPU 渲染（~33 MB 内存）：`$env:ICED_BACKEND = "tiny-skia"; .\Rainy75-RS.exe`
 
 ## 功能特性
 
