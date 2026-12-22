@@ -1223,6 +1223,11 @@ impl Rainy75Client {
         {
             return Err(RainyError::InvalidArgument("宏绑定参数越界".into()));
         }
+        if is_firmware_reserved(binding.layer, binding.key as usize, u32::MAX) {
+            return Err(RainyError::InvalidArgument(
+                "该键位为固件保留位，禁止绑定宏".into(),
+            ));
+        }
         let rec_bytes = binding.to_bytes();
         let macro_keycode = (KEYCODE_MACRO_BASE + binding.macro_index as i16).to_le_bytes();
         self.with_write_transaction(|this| {
@@ -1398,6 +1403,24 @@ impl Rainy75Client {
             return Err(RainyError::InvalidArgument(format!(
                 "宏绑定数组长度必须为 {MACRO_BINDING_SLOTS}"
             )));
+        }
+        for (slot, &binding) in imported.macro_bindings.iter().enumerate() {
+            if binding.key == 0xFF {
+                continue;
+            }
+            if binding.key as usize >= KEY_COUNT_TOTAL
+                || binding.layer as usize >= LAYER_COUNT
+                || binding.macro_index as usize >= MACRO_SLOTS
+            {
+                return Err(RainyError::InvalidArgument(format!(
+                    "宏绑定槽位 #{slot} 参数越界"
+                )));
+            }
+            if is_firmware_reserved(binding.layer, binding.key as usize, main_fw_rev) {
+                return Err(RainyError::InvalidArgument(format!(
+                    "宏绑定槽位 #{slot} 目标键位为当前固件保留位"
+                )));
+            }
         }
         if !(1..=34).contains(&imported.key_lighting.mode) {
             return Err(RainyError::InvalidArgument(format!(

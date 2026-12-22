@@ -1,5 +1,9 @@
 pub mod device;
 pub mod error;
+#[cfg(windows)]
+pub mod hid_win;
+#[cfg(not(windows))]
+#[path = "hid_stub.rs"]
 pub mod hid_win;
 pub mod keycodes;
 pub mod layout;

@@ -320,6 +320,59 @@ fn test_adversarial_profile_json_validation() {
         socd_mode: SocdMode::LastInput,
     };
     assert!(Rainy75Client::validate_exported_profile(&bad, 89).is_err());
+
+    // 7. Out-of-range macro binding key / layer / macro_index
+    let mut bad = base.clone();
+    bad.macro_bindings[0] = MacroBinding {
+        key: 84,
+        layer: 0,
+        stop_type: MacroStopType::Once,
+        macro_index: 0,
+        repeat_count: 1,
+    };
+    assert!(Rainy75Client::validate_exported_profile(&bad, 89).is_err());
+
+    let mut bad = base.clone();
+    bad.macro_bindings[0] = MacroBinding {
+        key: 10,
+        layer: 6,
+        stop_type: MacroStopType::Once,
+        macro_index: 0,
+        repeat_count: 1,
+    };
+    assert!(Rainy75Client::validate_exported_profile(&bad, 89).is_err());
+
+    let mut bad = base.clone();
+    bad.macro_bindings[0] = MacroBinding {
+        key: 10,
+        layer: 0,
+        stop_type: MacroStopType::Once,
+        macro_index: 20,
+        repeat_count: 1,
+    };
+    assert!(Rainy75Client::validate_exported_profile(&bad, 89).is_err());
+
+    // 8. Macro binding targeting a firmware-reserved key (Layer 1 key #26)
+    let mut bad = base.clone();
+    bad.macro_bindings[0] = MacroBinding {
+        key: 26,
+        layer: 1,
+        stop_type: MacroStopType::Once,
+        macro_index: 0,
+        repeat_count: 1,
+    };
+    assert!(Rainy75Client::validate_exported_profile(&bad, 89).is_err());
+
+    // 9. Valid active macro binding passes validation
+    let mut good = base;
+    good.macro_bindings[0] = MacroBinding {
+        key: 13,
+        layer: 0,
+        stop_type: MacroStopType::Once,
+        macro_index: 0,
+        repeat_count: 1,
+    };
+    assert!(Rainy75Client::validate_exported_profile(&good, 89).is_ok());
 }
 
 #[test]
