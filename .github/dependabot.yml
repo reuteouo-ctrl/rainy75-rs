@@ -5,9 +5,24 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # iced 0.14 introduces major breaking API changes across Application,
+      # Window mode/events, Theme/Style, Space, and Canvas Text. Keep iced 0.13
+      # for the hardware-verified v0.1.x line and migrate on a dedicated branch.
+      - dependency-name: "iced"
+        versions: [">= 0.14.0"]
+    groups:
+      cargo-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"

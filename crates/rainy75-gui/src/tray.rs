@@ -113,7 +113,7 @@ impl TrayController {
             }
         }));
 
-        MenuEvent::set_event_handler(Some(move |ev: MenuEvent| {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |ev: MenuEvent| {
             if ev.id == id_show {
                 let _ = action_tx.send(TrayAction::ShowWindow);
             } else if ev.id == id_refresh {
@@ -127,7 +127,7 @@ impl TrayController {
                     }
                 }
             }
-        }));
+        })));
 
         let (rgba, w, h) = generate_app_icon_rgba();
         let icon = Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())?;
