@@ -1,0 +1,13 @@
+# 中国大陆网络环境可将本文件复制为 `.cargo/config.toml` 以启用 rsproxy 镜像加速 crates.io：
+#   Copy-Item .cargo/config.toml.example .cargo/config.toml   (PowerShell)
+#   cp .cargo/config.toml.example .cargo/config.toml          (Bash)
+# 海外网络或 CI 环境无需复制，默认直接使用官方 crates.io。
+
+[source.crates-io]
+replace-with = "rsproxy-sparse"
+
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+
+[net]
+git-fetch-with-cli = true

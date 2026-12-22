@@ -1,9 +1,0 @@
-# 中国大陆网络环境可保留 rsproxy 镜像加速 crates.io；若在海外或使用官方源，注释下方三段即可。
-[source.crates-io]
-replace-with = "rsproxy-sparse"
-
-[source.rsproxy-sparse]
-registry = "sparse+https://rsproxy.cn/index/"
-
-[net]
-git-fetch-with-cli = true

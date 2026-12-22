@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -13,12 +17,12 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check-test:
-    name: Format, Clippy & Test (Windows)
-    runs-on: windows-latest
+  core-linux:
+    name: Core Format, Clippy & Test (Linux)
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -28,9 +32,29 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Use crates.io default source in CI
-        shell: pwsh
-        run: Remove-Item -Force -ErrorAction SilentlyContinue .cargo/config.toml
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy (rainy75-core)
+        run: cargo clippy -p rainy75-core --all-targets -- -D warnings
+
+      - name: Run unit, fuzz & robustness tests
+        run: cargo test -p rainy75-core -- --nocapture
+
+  check-test:
+    name: Format, Clippy & Test (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
 
       - name: Check formatting
         run: cargo fmt --all -- --check
