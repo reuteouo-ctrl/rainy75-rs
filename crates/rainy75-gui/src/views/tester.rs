@@ -2,14 +2,16 @@ use iced::widget::{button, column, container, row, scrollable, text, Space};
 use iced::{Alignment, Element, Length};
 use rainy75_core::{key_position_name, KEY_COUNT_PHYSICAL};
 
+use crate::icons::{icon, Icon};
 use crate::state::{Message, RainyApp};
-use crate::theme::{card_style, chip_button_style, danger_button_style, palette, pill_style};
+use crate::theme::{card_style, danger_button_style, palette, soft_panel_style};
 use crate::views::keyboard::{
     view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
 };
 
 pub fn view_tester(app: &RainyApp) -> Element<'_, Message> {
-    let p = palette(app.prefs.dark_mode);
+    let dark = app.prefs.dark_mode;
+    let p = palette(dark);
 
     let tested_cnt = app.tester_tested.len();
     let held_names: String = if app.tester_held.is_empty() {
@@ -22,49 +24,54 @@ pub fn view_tester(app: &RainyApp) -> Element<'_, Message> {
             .join(" + ")
     };
 
+    let mut counters = row![].spacing(8);
+    for (label, value, color) in [
+        (
+            "已测键位",
+            format!("{tested_cnt} / {KEY_COUNT_PHYSICAL}"),
+            p.success,
+        ),
+        ("同时按键峰值", app.tester_nkro_peak.to_string(), p.accent),
+        (
+            "累计触发次数",
+            app.tester_total_presses.to_string(),
+            p.text_primary,
+        ),
+    ] {
+        counters = counters.push(
+            container(
+                column![
+                    text(label).size(11).color(p.text_muted),
+                    text(value).size(18).color(color)
+                ]
+                .spacing(3),
+            )
+            .padding([6, 10])
+            .width(Length::Fill)
+            .style(soft_panel_style(dark)),
+        );
+    }
+
     let stats_bar = container(
-        row![
-            column![
-                text("实时触发矩阵测试（纯本地监测 · 零 HID 写入）")
-                    .size(14)
-                    .color(p.text_primary),
-                text("青色 = 当前按住 · 绿色 = 已通过触发检测 · 右上角数字 = 触发次数（离线也可使用）")
-                    .size(12)
-                    .color(p.text_muted),
-            ]
-            .spacing(3),
-            Space::with_width(Length::Fill),
-            container(
-                text(format!("已测键位：{tested_cnt} / {KEY_COUNT_PHYSICAL}"))
-                    .size(12)
-                    .color(p.success)
-            )
-            .padding([5, 10])
-            .style(pill_style(
-                iced::Color::from_rgba(p.success.r, p.success.g, p.success.b, 0.14),
-                p.success
-            )),
-            container(
-                text(format!("全键无冲峰值：{} 键", app.tester_nkro_peak))
-                    .size(12)
-                    .color(p.accent)
-            )
-            .padding([5, 10])
-            .style(pill_style(p.accent_soft, p.accent)),
-            container(
-                text(format!("累计触发：{} 次", app.tester_total_presses))
-                    .size(12)
-                    .color(p.text_primary)
-            )
-            .padding([5, 10])
-            .style(pill_style(p.bg_elevated, p.text_primary)),
-            button(text("清空记录").size(12))
+        column![
+            row![
+                icon(Icon::Activity, 17.0),
+                text("实时触发 · 离线可用").size(15),
+                Space::with_width(Length::Fill),
+                button(
+                    row![icon(Icon::RotateCcw, 13.0), text("清空记录").size(12)]
+                        .spacing(6)
+                        .align_y(Alignment::Center)
+                )
                 .padding([6, 12])
-                .style(danger_button_style(app.prefs.dark_mode))
+                .style(danger_button_style(dark))
                 .on_press(Message::TesterReset),
+            ]
+            .spacing(7)
+            .align_y(Alignment::Center),
+            counters,
         ]
-        .spacing(10)
-        .align_y(Alignment::Center),
+        .spacing(8),
     )
     .padding(14)
     .width(Length::Fill)
@@ -91,21 +98,19 @@ pub fn view_tester(app: &RainyApp) -> Element<'_, Message> {
     .style(card_style(app.prefs.dark_mode));
 
     let held_card = container(
-        row![
-            text(format!("当前同时按住（{} 键）：", app.tester_held.len()))
+        column![
+            text(format!("当前按住 · {} 键", app.tester_held.len()))
                 .size(13)
                 .color(p.text_muted),
             text(held_names).size(14).color(p.accent),
-            Space::with_width(Length::Fill),
-            text("提示：Fn 键由键盘硬件内部处理，不会向操作系统发送扫描码")
+            text("蓝色表示按住，绿色表示已触发。Fn 键由键盘固件处理。")
                 .size(11)
                 .color(p.text_muted),
         ]
-        .spacing(8)
-        .align_y(Alignment::Center),
+        .spacing(8),
     )
     .padding(12)
-    .width(Length::Fill)
+    .width(Length::FillPortion(2))
     .style(card_style(app.prefs.dark_mode));
 
     let mut log_col = column![].spacing(4);
@@ -123,24 +128,17 @@ pub fn view_tester(app: &RainyApp) -> Element<'_, Message> {
 
     let log_card = container(
         column![
-            row![
-                text("最近按键事件日志").size(13).color(p.text_primary),
-                Space::with_width(Length::Fill),
-                button(text("重置测试").size(11))
-                    .padding([4, 10])
-                    .style(chip_button_style(app.prefs.dark_mode, false))
-                    .on_press(Message::TesterReset),
-            ]
-            .align_y(Alignment::Center),
-            scrollable(log_col).height(Length::Fixed(140.0)),
+            text("最近按键事件").size(14).color(p.text_primary),
+            scrollable(log_col).spacing(5).height(Length::Fixed(140.0)),
         ]
         .spacing(8),
     )
     .padding(14)
-    .width(Length::Fill)
+    .width(Length::FillPortion(3))
     .style(card_style(app.prefs.dark_mode));
 
-    scrollable(column![stats_bar, board, held_card, log_card].spacing(12))
+    scrollable(column![stats_bar, board, row![held_card, log_card].spacing(12)].spacing(12))
+        .spacing(5)
         .height(Length::Fill)
         .into()
 }

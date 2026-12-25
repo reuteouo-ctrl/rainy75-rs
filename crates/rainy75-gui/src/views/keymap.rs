@@ -5,20 +5,23 @@ use rainy75_core::{
     DeviceSnapshot, KeycodeCategory, KEYCODE_CATALOG, RAINY75_KNOBS,
 };
 
+use crate::icons::{icon, Icon};
 use crate::state::{Message, RainyApp};
-use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+use crate::theme::{
+    card_style, chip_button_style, danger_button_style, palette, segment_button_style,
+    segmented_track_style, wob_input_style,
+};
 use crate::views::keyboard::{
     view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
 };
 
 pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'a, Message> {
-    let p = palette(app.prefs.dark_mode);
+    let dark = app.prefs.dark_mode;
+    let p = palette(dark);
     let fw_rev = snap.firmware.main_revision();
 
     // Layer selector + actions
-    let mut layer_row = row![text("当前层：").size(13).color(p.text_muted)]
-        .spacing(6)
-        .align_y(Alignment::Center);
+    let mut layers = row![].spacing(3);
     for l in 0..6u8 {
         let label = match l {
             0 => "Layer 0 (主层)",
@@ -30,23 +33,30 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                 _ => "Layer 5",
             },
         };
-        layer_row = layer_row.push(
+        layers = layers.push(
             button(text(label).size(12))
                 .padding([6, 10])
-                .style(chip_button_style(
-                    app.prefs.dark_mode,
-                    app.active_layer == l,
-                ))
+                .style(segment_button_style(dark, app.active_layer == l))
                 .on_press(Message::SelectLayer(l)),
         );
     }
-    layer_row = layer_row.push(Space::with_width(Length::Fill));
-    layer_row = layer_row.push(
-        button(text("恢复本层默认").size(12))
-            .padding([6, 12])
-            .style(danger_button_style(app.prefs.dark_mode))
-            .on_press(Message::RestoreCurrentLayerDefaults),
-    );
+    let layer_row = row![
+        icon(Icon::Layers, 16.0),
+        container(layers)
+            .padding(4)
+            .style(segmented_track_style(dark)),
+        Space::with_width(Length::Fill),
+        button(
+            row![icon(Icon::RotateCcw, 13.0), text("恢复本层默认").size(12)]
+                .align_y(Alignment::Center)
+                .spacing(6)
+        )
+        .padding([6, 12])
+        .style(danger_button_style(dark))
+        .on_press(Message::RestoreCurrentLayerDefaults),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center);
 
     // Visual 81-key canvas
     let board = container(view_keyboard(KeyboardViewProps {
@@ -78,9 +88,7 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         .unwrap_or(1000);
     let reserved = is_firmware_reserved(app.active_layer, app.selected_key, fw_rev);
 
-    let mut knob_row = row![text("旋钮事件：").size(12).color(p.text_muted)]
-        .spacing(6)
-        .align_y(Alignment::Center);
+    let mut knob_row = row![].spacing(6).align_y(Alignment::Center);
     for knob in &RAINY75_KNOBS {
         let idx = knob.index as usize;
         let code = snap
@@ -102,37 +110,35 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
     }
 
     let selected_info = container(
-        row![
-            column![
-                text(format!(
-                    "已选按键：{} (#{})",
-                    key_position_name(app.selected_key),
-                    app.selected_key
-                ))
-                .size(14)
-                .color(p.text_primary),
-                text(format!(
-                    "当前映射：{} (键码 {}){}",
-                    keycode_display_name(current_code),
-                    current_code,
-                    if reserved { " · 固件保留位" } else { "" }
-                ))
-                .size(12)
-                .color(if reserved { p.warning } else { p.accent }),
-            ]
-            .spacing(3),
-            Space::with_width(Length::Fill),
-            knob_row,
-            button(text("还原此键").size(12))
-                .padding([6, 10])
-                .style(chip_button_style(app.prefs.dark_mode, false))
-                .on_press(Message::RestoreSelectedKeyDefault),
+        column![
+            text(format!(
+                "已选按键 · {}",
+                key_position_name(app.selected_key),
+            ))
+            .size(16),
+            text(format!(
+                "{} · 键码 {}{}",
+                keycode_display_name(current_code),
+                current_code,
+                if reserved { " · 固件保留位" } else { "" }
+            ))
+            .size(12)
+            .color(if reserved { p.warning } else { p.accent }),
+            button(
+                row![icon(Icon::RotateCcw, 13.0), text("还原此键").size(12)]
+                    .align_y(Alignment::Center)
+                    .spacing(6)
+            )
+            .padding([6, 10])
+            .style(chip_button_style(app.prefs.dark_mode, false))
+            .on_press(Message::RestoreSelectedKeyDefault),
+            text("旋钮事件").size(12).color(p.text_muted),
+            knob_row.wrap(),
         ]
-        .spacing(12)
-        .align_y(Alignment::Center),
+        .spacing(9),
     )
-    .padding(12)
-    .width(Length::Fill)
+    .padding(14)
+    .width(Length::FillPortion(2))
     .style(card_style(app.prefs.dark_mode));
 
     // Category tabs + search
@@ -141,8 +147,8 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         cat_row = cat_row.push(
             button(text(cat.label_zh()).size(12))
                 .padding([5, 9])
-                .style(chip_button_style(
-                    app.prefs.dark_mode,
+                .style(segment_button_style(
+                    dark,
                     app.keycode_category == cat && app.keycode_search.is_empty(),
                 ))
                 .on_press(Message::SelectKeycodeCategory(cat)),
@@ -154,9 +160,10 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         &app.keycode_search,
     )
     .on_input(Message::KeycodeSearchChanged)
+    .style(wob_input_style(dark))
     .padding(8)
     .size(13)
-    .width(Length::Fixed(280.0));
+    .width(Length::Fill);
 
     let q = app.keycode_search.trim().to_lowercase();
     let filtered: Vec<_> = KEYCODE_CATALOG
@@ -174,7 +181,7 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         .collect();
 
     let mut grid = column![].spacing(6);
-    for chunk in filtered.chunks(8) {
+    for chunk in filtered.chunks(5) {
         let mut r = row![].spacing(6);
         for item in chunk {
             let is_cur = item.code == current_code;
@@ -182,7 +189,7 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                 column![
                     text(item.short_label).size(12),
                     text(item.name_zh).size(10).color(if is_cur {
-                        iced::Color::from_rgb(0.05, 0.08, 0.12)
+                        iced::Color::WHITE
                     } else {
                         p.text_muted
                     }),
@@ -199,7 +206,7 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
             r = r.push(btn);
         }
         // Pad incomplete final row for even columns
-        for _ in chunk.len()..8 {
+        for _ in chunk.len()..5 {
             r = r.push(Space::with_width(Length::Fill));
         }
         grid = grid.push(r);
@@ -207,23 +214,22 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
 
     let picker = container(
         column![
-            row![
-                scrollable(cat_row).direction(scrollable::Direction::Horizontal(
-                    scrollable::Scrollbar::new().width(4).scroller_width(4)
-                )),
-                search
-            ]
-            .spacing(10)
-            .align_y(Alignment::Center),
-            scrollable(grid).height(Length::Fixed(185.0)),
+            row![icon(Icon::Search, 15.0), search]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            container(cat_row.wrap())
+                .padding(4)
+                .style(segmented_track_style(dark)),
+            scrollable(grid).spacing(5).height(Length::Fixed(185.0)),
         ]
         .spacing(10),
     )
     .padding(12)
-    .width(Length::Fill)
+    .width(Length::FillPortion(5))
     .style(card_style(app.prefs.dark_mode));
 
-    scrollable(column![layer_row, board, selected_info, picker].spacing(12))
+    scrollable(column![layer_row, board, row![selected_info, picker].spacing(12)].spacing(12))
+        .spacing(5)
         .height(Length::Fill)
         .into()
 }

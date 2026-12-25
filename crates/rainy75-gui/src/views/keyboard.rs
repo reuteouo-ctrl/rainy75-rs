@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use iced::alignment::{Horizontal, Vertical};
 use iced::mouse;
 use iced::widget::canvas::{
-    self, event::Status as CanvasStatus, Canvas, Frame, Geometry, Path, Stroke, Text,
+    self, event::Status as CanvasStatus, gradient, Canvas, Frame, Geometry, Path, Stroke, Text,
 };
 use iced::{Color, Element, Font, Length, Point, Rectangle, Renderer, Size, Theme};
 use rainy75_core::{
@@ -180,17 +180,10 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
                 BOARD_UNITS_H * unit + pad_frame * 2.0,
                 14.0,
             );
-            frame.fill(
-                &chassis,
-                if self.dark_mode {
-                    Color::from_rgb(0.085, 0.098, 0.130)
-                } else {
-                    Color::from_rgb(0.878, 0.898, 0.929)
-                },
-            );
+            frame.fill(&chassis, p.tray_bg);
             frame.stroke(
                 &chassis,
-                Stroke::default().with_color(p.border).with_width(1.5),
+                Stroke::default().with_color(p.tray_border).with_width(1.5),
             );
 
             let fw_rev = self
@@ -278,25 +271,26 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
                 let is_tested = self.mode == KeyboardVisualMode::KeyTester
                     && self.tester_tested.is_some_and(|s| s.contains(&idx));
 
-                let key_path = rounded_rect(x, y, w, h, 7.0);
-
-                let fill_color = if self.mode == KeyboardVisualMode::KeyTester {
+                let lift = (unit * 0.055).clamp(1.5, 3.0);
+                let base = rounded_rect(x, y, w, h, 7.0);
+                let face = rounded_rect(x + 0.7, y + 0.5, w - 1.4, h - lift, 6.0);
+                let lit = led_rgb.is_some_and(|rgb| rgb != [0, 0, 0]);
+                let highlight = is_selected || is_secondary || is_held;
+                let tint = if self.mode == KeyboardVisualMode::KeyTester {
                     if is_held {
                         Color::from_rgba(p.accent.r, p.accent.g, p.accent.b, 0.42)
                     } else if is_tested {
                         Color::from_rgba(p.success.r, p.success.g, p.success.b, 0.22)
                     } else {
-                        p.keycap_bg
+                        Color::TRANSPARENT
                     }
-                } else if let Some([r, g, b]) = led_rgb {
-                    Color::from_rgba(
-                        r as f32 / 255.0,
-                        g as f32 / 255.0,
-                        b as f32 / 255.0,
-                        if self.dark_mode { 0.36 } else { 0.48 },
-                    )
+                } else if let Some([r, g, b]) = led_rgb.filter(|_| lit) {
+                    Color::from_rgba8(r, g, b, if self.dark_mode { 0.29 } else { 0.25 })
                 } else if is_selected {
-                    p.accent_soft
+                    Color {
+                        a: 0.70,
+                        ..p.keycap_selected
+                    }
                 } else if is_secondary {
                     Color::from_rgba(
                         secondary_accent.r,
@@ -307,7 +301,7 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
                 } else if is_modified && self.mode == KeyboardVisualMode::Keymap {
                     Color::from_rgba(p.accent.r, p.accent.g, p.accent.b, 0.11)
                 } else {
-                    p.keycap_bg
+                    Color::TRANSPARENT
                 };
 
                 let border_color = if self.mode == KeyboardVisualMode::KeyTester {
@@ -322,24 +316,51 @@ impl<'a> canvas::Program<Message> for KeyboardCanvas<'a> {
                     p.accent
                 } else if is_secondary {
                     secondary_accent
-                } else if let Some([r, g, b]) = led_rgb {
-                    Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
+                } else if let Some([r, g, b]) = led_rgb.filter(|_| lit) {
+                    Color::from_rgb8(r, g, b)
                 } else if reserved {
                     Color::from_rgba(p.warning.r, p.warning.g, p.warning.b, 0.55)
                 } else {
                     p.keycap_border
                 };
 
-                frame.fill(&key_path, fill_color);
+                if highlight || lit {
+                    for (width, alpha) in [(gap + 2.0, 0.09), (gap, 0.22)] {
+                        frame.stroke(
+                            &base,
+                            Stroke::default()
+                                .with_color(Color {
+                                    a: alpha,
+                                    ..border_color
+                                })
+                                .with_width(width),
+                        );
+                    }
+                }
+                frame.fill(&base, p.keycap_base);
+                frame.fill(
+                    &face,
+                    gradient::Linear::new(Point::new(x, y), Point::new(x, y + h - lift))
+                        .add_stop(0.0, p.keycap_top_hi)
+                        .add_stop(1.0, p.keycap_top),
+                );
+                if tint.a > 0.0 {
+                    frame.fill(&face, tint);
+                }
                 frame.stroke(
-                    &key_path,
-                    Stroke::default().with_color(border_color).with_width(
-                        if is_selected || is_secondary || is_held {
-                            2.2
-                        } else {
-                            1.1
-                        },
+                    &Path::line(
+                        Point::new(x + 6.0, y + 1.4),
+                        Point::new(x + w - 6.0, y + 1.4),
                     ),
+                    Stroke::default()
+                        .with_color(p.keycap_highlight)
+                        .with_width(1.0),
+                );
+                frame.stroke(
+                    &base,
+                    Stroke::default()
+                        .with_color(border_color)
+                        .with_width(if highlight { 1.7 } else { 0.9 }),
                 );
 
                 // Top-left physical legend (small muted) when remapped

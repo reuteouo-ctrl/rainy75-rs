@@ -2212,6 +2212,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "234cf4f4a04dc1f57e24b96cc0cd600cf2af460d4161ac5ecdd0af8e1f3b2a38"
 
 [[package]]
+name = "lucide-icons"
+version = "1.96.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f770f62dc763b3c3680f3fdc2dda8754043e20540374fa01795f6887b2d43381"
+
+[[package]]
 name = "lyon"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3159,7 +3165,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rainy75-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "serde",
@@ -3170,11 +3176,12 @@ dependencies = [
 
 [[package]]
 name = "rainy75-gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "env_logger",
  "iced",
  "log",
+ "lucide-icons",
  "rainy75-core",
  "rfd",
  "serde",

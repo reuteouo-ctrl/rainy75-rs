@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Changed
+- Redesigned all seven native desktop pages with ice-blue and deep-sea themes, translucent panels, gradient controls, and separate battery and connection cards.
+- Embedded Lucide icons and their license notices, and added layered keycaps with selection and RGB lighting halos.
+- Added interactive HSV pickers for the keyboard backlight and per-key color brush, with cached gradients and the existing apply-to-device workflow.
+
 ### Added
 - **Hotplug Auto-Reconnect & Interface Watch**: Background device worker automatically detects USB/2.4G plug-in, wake-from-sleep, or reboot recovery and reconnects without manual intervention while preserving zero idle UI wakeups.
 - **Live Key Matrix Tester (`按键测试`)**: Pure-local real-time trigger diagnostic tab (works offline too, zero HID writes) displaying currently held keys, passed keys, per-key press counts, NKRO peak, and live event log.
@@ -45,5 +52,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Moved optional `rsproxy` mirror settings from tracked `.cargo/config.toml` to `.cargo/config.toml.example` (with `.cargo/config.toml` gitignored) so default builds use crates.io everywhere.
 
-[Unreleased]: https://github.com/reuteouo-ctrl/rainy75-rs/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/reuteouo-ctrl/rainy75-rs/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/reuteouo-ctrl/rainy75-rs/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/reuteouo-ctrl/rainy75-rs/releases/tag/v0.1.0

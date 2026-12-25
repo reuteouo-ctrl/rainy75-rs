@@ -1,160 +1,201 @@
-use iced::widget::{button, column, container, horizontal_rule, row, text, Space};
+use iced::widget::{button, column, container, row, scrollable, text, Space};
 use iced::{Alignment, Color, Element, Length};
-use rainy75_core::ConnectionKind;
+use rainy75_core::{ChargeState, ConnectionKind};
 
+use crate::icons::{battery_icon, icon, Icon};
 use crate::state::{Message, NavTab, RainyApp};
-use crate::theme::{chip_button_style, nav_button_style, palette, pill_style, sidebar_style};
+use crate::theme::{
+    battery_card_style, brand_badge_style, chip_button_style, icon_badge_style, nav_button_style,
+    outlined_pill_style, palette, sidebar_style, signal_card_style, topbar_style,
+};
+
+fn tab_icon(tab: NavTab) -> Icon {
+    match tab {
+        NavTab::Keymap => Icon::Keyboard,
+        NavTab::AdvancedKeys => Icon::SlidersHorizontal,
+        NavTab::Lighting => Icon::Lightbulb,
+        NavTab::Macros => Icon::ListOrdered,
+        NavTab::KeyTester => Icon::Activity,
+        NavTab::Profiles => Icon::FolderOpen,
+        NavTab::Settings => Icon::Settings,
+    }
+}
+
+fn connection_icon(connection: ConnectionKind) -> Icon {
+    match connection {
+        ConnectionKind::Usb => Icon::Usb,
+        ConnectionKind::Receiver24G => Icon::Radio,
+    }
+}
 
 pub fn view_sidebar(app: &RainyApp) -> Element<'_, Message> {
-    let p = palette(app.prefs.dark_mode);
+    let dark = app.prefs.dark_mode;
+    let p = palette(dark);
 
-    let brand = column![
-        text("RAINY75-RS").size(20).color(p.accent),
-        text("WOB Rainy75 V2 原生驱动").size(12).color(p.text_muted),
+    let brand = row![
+        container(icon(Icon::Keyboard, 22.0))
+            .center_x(40)
+            .center_y(40)
+            .style(brand_badge_style(dark)),
+        column![
+            text("Rainy75-RS").size(17).color(p.text_primary),
+            text("Rainy75 V2").size(11).color(p.text_muted),
+        ]
+        .spacing(2),
     ]
-    .spacing(3);
+    .align_y(Alignment::Center)
+    .spacing(10);
 
-    let mut nav_col = column![].spacing(6);
+    let mut nav = column![].spacing(4);
     for tab in NavTab::ALL {
-        let active = app.active_tab == tab;
-        let btn = button(text(tab.label_zh()).size(14))
+        nav = nav.push(
+            button(
+                row![icon(tab_icon(tab), 16.0), text(tab.label_zh()).size(14)]
+                    .align_y(Alignment::Center)
+                    .spacing(10),
+            )
             .width(Length::Fill)
-            .padding([10, 14])
-            .style(nav_button_style(app.prefs.dark_mode, active))
-            .on_press(Message::SelectTab(tab));
-        nav_col = nav_col.push(btn);
+            .padding([8, 12])
+            .style(nav_button_style(dark, app.active_tab == tab))
+            .on_press(Message::SelectTab(tab)),
+        );
     }
 
-    let device_card: Element<'_, Message> = if let Some(snap) = &app.snapshot {
-        let conn_color = match snap.connection {
-            ConnectionKind::Usb => p.accent,
-            ConnectionKind::Receiver24G => p.success,
-        };
-        let bat_text = if let Some(b) = snap.battery {
-            format!("电量 {}% · {}", b.percent, b.charge_state.label_zh())
-        } else {
-            "电量读取中".to_string()
-        };
-        let fw_text = if let Some(rv) = snap.firmware.receiver_version_string() {
+    let (signal_icon, connection, signal_detail) = match &app.snapshot {
+        Some(snap) => (
+            connection_icon(snap.connection),
+            snap.connection.label_zh(),
             format!(
-                "主控 {} · 接收器 {}",
+                "方案 {} · 固件 {}",
+                usize::from(snap.active_profile) + 1,
                 snap.firmware.main_version_string(),
-                rv
-            )
-        } else {
-            format!("主控固件 {}", snap.firmware.main_version_string())
-        };
-
-        container(
-            column![
-                row![
-                    container(text(snap.connection.label_zh()).size(11))
-                        .padding([3, 8])
-                        .style(pill_style(
-                            Color::from_rgba(conn_color.r, conn_color.g, conn_color.b, 0.18),
-                            conn_color
-                        )),
-                    Space::with_width(Length::Fill),
-                    text(format!("P{}", (snap.active_profile as usize) + 1))
-                        .size(12)
-                        .color(p.accent),
-                ]
-                .align_y(Alignment::Center),
-                text(&snap.product_name).size(14).color(p.text_primary),
-                text(bat_text).size(12).color(p.success),
-                text(fw_text).size(11).color(p.text_muted),
-            ]
-            .spacing(5),
-        )
-        .padding(12)
-        .width(Length::Fill)
-        .style(move |_| iced::widget::container::Style {
-            background: Some(iced::Background::Color(p.bg_elevated)),
-            border: iced::Border {
-                color: p.border,
-                width: 1.0,
-                radius: 10.0.into(),
-            },
-            ..Default::default()
-        })
-        .into()
-    } else {
-        container(
-            column![
-                text("未连接设备").size(14).color(p.warning),
-                text(&app.status_text).size(11).color(p.text_muted),
-            ]
-            .spacing(4),
-        )
-        .padding(12)
-        .width(Length::Fill)
-        .style(move |_| iced::widget::container::Style {
-            background: Some(iced::Background::Color(p.bg_elevated)),
-            border: iced::Border {
-                color: p.border,
-                width: 1.0,
-                radius: 10.0.into(),
-            },
-            ..Default::default()
-        })
-        .into()
+            ),
+        ),
+        None => (Icon::Unplug, "未连接设备", "USB 有线 / 2.4G 接收器".into()),
     };
+    let signal_card = container(
+        row![
+            icon(signal_icon, 20.0),
+            column![text(connection).size(14), text(signal_detail).size(11)].spacing(3),
+        ]
+        .align_y(Alignment::Center)
+        .spacing(9),
+    )
+    .width(Length::Fill)
+    .padding([9, 11])
+    .style(signal_card_style(dark));
 
-    let footer_actions = row![
-        button(text("重连").size(12))
-            .width(Length::Fill)
-            .padding([7, 10])
-            .style(chip_button_style(app.prefs.dark_mode, false))
-            .on_press(Message::Reconnect),
-        button(text("刷新").size(12))
-            .width(Length::Fill)
-            .padding([7, 10])
-            .style(chip_button_style(app.prefs.dark_mode, false))
-            .on_press(Message::RefreshDevice),
+    let (battery_glyph, battery_label) = match app.snapshot.as_ref().and_then(|snap| snap.battery) {
+        Some(battery) => (
+            battery_icon(
+                battery.percent,
+                battery.charge_state == ChargeState::Charging,
+            ),
+            format!("{}% · {}", battery.percent, battery.charge_state.label_zh()),
+        ),
+        None => (Icon::Battery, "暂无电量数据".into()),
+    };
+    let battery_card = container(
+        row![
+            icon(battery_glyph, 20.0),
+            column![text("电池电量").size(11), text(battery_label).size(14)].spacing(3),
+        ]
+        .align_y(Alignment::Center)
+        .spacing(9),
+    )
+    .width(Length::Fill)
+    .padding([9, 11])
+    .style(battery_card_style(dark));
+
+    let actions = row![
+        button(
+            row![icon(Icon::RotateCw, 12.0), text("重连").size(12)]
+                .spacing(5)
+                .align_y(Alignment::Center)
+        )
+        .width(Length::Fill)
+        .padding([7, 9])
+        .style(chip_button_style(dark, false))
+        .on_press(Message::Reconnect),
+        button(
+            row![icon(Icon::RefreshCw, 12.0), text("刷新").size(12)]
+                .spacing(5)
+                .align_y(Alignment::Center)
+        )
+        .width(Length::Fill)
+        .padding([7, 9])
+        .style(chip_button_style(dark, false))
+        .on_press(Message::RefreshDevice),
     ]
-    .spacing(8);
+    .spacing(7);
 
     container(
         column![
             brand,
-            horizontal_rule(1),
-            nav_col,
-            Space::with_height(Length::Fill),
-            device_card,
-            footer_actions,
+            scrollable(nav).height(Length::Fill),
+            signal_card,
+            battery_card,
+            actions,
         ]
-        .spacing(14),
+        .spacing(10),
     )
-    .width(Length::Fixed(215.0))
+    .width(218)
     .height(Length::Fill)
-    .padding(16)
-    .style(sidebar_style(app.prefs.dark_mode))
+    .padding(12)
+    .style(sidebar_style(dark))
     .into()
 }
 
 pub fn view_top_banner(app: &RainyApp) -> Element<'_, Message> {
-    let p = palette(app.prefs.dark_mode);
-
-    let mut header = row![
+    let dark = app.prefs.dark_mode;
+    let p = palette(dark);
+    let title = column![
         text(app.active_tab.label_zh())
-            .size(20)
+            .size(19)
             .color(p.text_primary),
+        text(
+            app.snapshot
+                .as_ref()
+                .map_or("Rainy75 V2", |snap| snap.product_name.as_str())
+        )
+        .size(11)
+        .color(p.text_muted),
+    ]
+    .spacing(2);
+    let mut header = row![
+        container(icon(tab_icon(app.active_tab), 19.0))
+            .center_x(36)
+            .center_y(36)
+            .style(icon_badge_style(p.accent_soft, p.accent)),
+        title,
         Space::with_width(Length::Fill),
     ]
-    .spacing(10)
+    .spacing(9)
     .align_y(Alignment::Center);
 
-    // Quick device switcher if multiple endpoints (e.g. both USB & 2.4G receiver plugged in)
     if app.available_devices.len() > 1 {
+        let mut devices = row![].spacing(5);
         for dev in &app.available_devices {
             let active = app.active_device_path.as_deref() == Some(dev.path.as_str());
-            header = header.push(
-                button(text(format!("{} ({:04X})", dev.kind.label_zh(), dev.product_id)).size(12))
-                    .padding([5, 10])
-                    .style(chip_button_style(app.prefs.dark_mode, active))
-                    .on_press(Message::SelectDevice(dev.path.clone())),
+            devices = devices.push(
+                button(
+                    row![
+                        icon(connection_icon(dev.kind), 13.0),
+                        text(format!("{} ({:04X})", dev.kind.label_zh(), dev.product_id)).size(11),
+                    ]
+                    .spacing(5)
+                    .align_y(Alignment::Center),
+                )
+                .padding([5, 9])
+                .style(chip_button_style(dark, active))
+                .on_press(Message::SelectDevice(dev.path.clone())),
             );
         }
+        header = header.push(
+            scrollable(devices).direction(scrollable::Direction::Horizontal(
+                scrollable::Scrollbar::new().width(3).scroller_width(3),
+            )),
+        );
     }
 
     if let Some(snap) = &app.snapshot {
@@ -167,41 +208,47 @@ pub fn view_top_banner(app: &RainyApp) -> Element<'_, Message> {
                 ))
                 .size(12),
             )
-            .padding([4, 10])
-            .style(pill_style(p.bg_elevated, p.text_muted)),
+            .padding([5, 9])
+            .style(outlined_pill_style(p.bg_soft, p.border, p.text_muted)),
         );
     }
 
-    let mut col = column![header].spacing(8);
-
-    if let Some(toast) = &app.toast {
-        let fg = if toast.is_error { p.danger } else { p.success };
-        let bg = Color::from_rgba(fg.r, fg.g, fg.b, 0.14);
-        col = col.push(
+    let mut body = column![header].spacing(8);
+    let status_is_visible =
+        app.snapshot.is_none() && !matches!(app.active_tab, NavTab::KeyTester | NavTab::Settings);
+    if let Some(toast) = app
+        .toast
+        .as_ref()
+        .filter(|toast| !status_is_visible || toast.text != app.status_text)
+    {
+        let (glyph, fg) = if toast.is_error {
+            (Icon::CircleAlert, p.danger)
+        } else {
+            (Icon::Check, p.success)
+        };
+        let bg = Color::from_rgba(fg.r, fg.g, fg.b, 0.12);
+        body = body.push(
             container(
                 row![
-                    text(&toast.text).size(13).color(fg),
-                    Space::with_width(Length::Fill),
-                    button(text("关闭").size(11))
-                        .padding([2, 8])
-                        .style(chip_button_style(app.prefs.dark_mode, false))
+                    icon(glyph, 15.0),
+                    text(&toast.text).size(12).width(Length::Fill),
+                    button(icon(Icon::X, 14.0))
+                        .padding(4)
+                        .style(nav_button_style(dark, false))
                         .on_press(Message::DismissToast),
                 ]
+                .spacing(7)
                 .align_y(Alignment::Center),
             )
             .width(Length::Fill)
-            .padding([8, 12])
-            .style(move |_| iced::widget::container::Style {
-                background: Some(iced::Background::Color(bg)),
-                border: iced::Border {
-                    color: fg,
-                    width: 1.0,
-                    radius: 8.0.into(),
-                },
-                ..Default::default()
-            }),
+            .padding([5, 9])
+            .style(outlined_pill_style(bg, p.border, fg)),
         );
     }
 
-    col.into()
+    container(body)
+        .width(Length::Fill)
+        .padding([9, 13])
+        .style(topbar_style(dark))
+        .into()
 }

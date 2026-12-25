@@ -9,8 +9,12 @@ use rainy75_core::{
     DeviceSnapshot, SocdMode, KEYCODE_CATALOG, KEY_COUNT_TOTAL, MODIFIER_BITS,
 };
 
+use crate::icons::{icon, Icon};
 use crate::state::{AdvModeChoice, AdvPickTarget, Message, RainyApp};
-use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+use crate::theme::{
+    card_style, chip_button_style, danger_button_style, palette, segment_button_style,
+    segmented_track_style, soft_panel_style, wob_pick_list_style, wob_slider_style,
+};
 use crate::views::keyboard::{
     view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
 };
@@ -126,7 +130,7 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                 column![
                     text(format!("槽位 #{slot_idx} · {}", rec.mode_label_zh())).size(12),
                     text(summary).size(11).color(if selected {
-                        iced::Color::from_rgb(0.05, 0.08, 0.12)
+                        iced::Color::WHITE
                     } else {
                         p.text_muted
                     }),
@@ -156,25 +160,25 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
 
     let left_panel = container(
         column![
-            text("高级键槽位（1–39 可用）")
-                .size(14)
-                .color(p.text_primary),
-            scrollable(slot_list).height(Length::Fill),
+            row![icon(Icon::Layers, 16.0), text("高级键槽位").size(15)]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            scrollable(slot_list).spacing(5).height(Length::Fill),
         ]
         .spacing(10),
     )
-    .width(Length::Fixed(340.0))
+    .width(Length::Fixed(224.0))
     .height(Length::Fill)
     .padding(14)
     .style(card_style(app.prefs.dark_mode));
 
     // Right: Slot editor form
-    let mut mode_row = row![].spacing(8);
+    let mut mode_row = row![].spacing(3);
     for m in AdvModeChoice::ALL {
         mode_row = mode_row.push(
             button(text(m.label_zh()).size(12))
-                .padding([7, 12])
-                .style(chip_button_style(app.prefs.dark_mode, app.adv_mode == m))
+                .padding([6, 8])
+                .style(segment_button_style(app.prefs.dark_mode, app.adv_mode == m))
                 .on_press(Message::SelectAdvMode(m)),
         );
     }
@@ -204,6 +208,7 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
         pick_list(all_keys.clone(), Some(KeyPick(app.adv_key1)), |k| {
             Message::AdvKey1Changed(k.0)
         })
+        .style(wob_pick_list_style(app.prefs.dark_mode))
         .width(Length::Fixed(220.0)),
     ]
     .spacing(10)
@@ -216,6 +221,7 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                 pick_list(valid_outputs, Some(OutputCodePick(app.adv_output)), |c| {
                     Message::AdvOutputChanged(c.0)
                 })
+                .style(wob_pick_list_style(app.prefs.dark_mode))
                 .width(Length::Fixed(260.0)),
             ]
             .spacing(10)
@@ -228,6 +234,7 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                 .size(13)
                 .color(p.text_primary),
                 slider(1..=255u8, app.adv_hold_10ms, Message::AdvHoldMsChanged)
+                    .style(wob_slider_style(app.prefs.dark_mode))
                     .width(Length::Fixed(260.0)),
             ]
             .spacing(12)
@@ -243,6 +250,7 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                     pick_list(all_keys, Some(KeyPick(app.adv_key2)), |k| {
                         Message::AdvKey2Changed(k.0)
                     })
+                    .style(wob_pick_list_style(app.prefs.dark_mode))
                     .width(Length::Fixed(220.0)),
                 ]
                 .spacing(10)
@@ -252,6 +260,7 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                     pick_list(socd_opts, Some(SocdPick(app.adv_socd)), |s| {
                         Message::AdvSocdModeChanged(s.0)
                     })
+                    .style(wob_pick_list_style(app.prefs.dark_mode))
                     .width(Length::Fixed(260.0)),
                 ]
                 .spacing(10)
@@ -284,16 +293,17 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                 text("触发时按住的修饰键（Input Modifiers）：")
                     .size(12)
                     .color(p.text_muted),
-                in_row,
+                in_row.wrap(),
                 text("替换为输出的修饰键（Output Modifiers）：")
                     .size(12)
                     .color(p.text_muted),
-                out_row,
+                out_row.wrap(),
                 row![
                     text("替换输出键码：").size(13).color(p.text_muted),
                     pick_list(valid_outputs, Some(OutputCodePick(app.adv_output)), |c| {
                         Message::AdvOutputChanged(c.0)
                     })
+                    .style(wob_pick_list_style(app.prefs.dark_mode))
                     .width(Length::Fixed(260.0)),
                 ]
                 .spacing(10)
@@ -360,36 +370,44 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
     }))
     .padding(6)
     .width(Length::Fill)
-    .style(card_style(app.prefs.dark_mode));
+    .style(soft_panel_style(app.prefs.dark_mode));
 
     let right_panel = container(
-        scrollable(
-            column![
-                text(format!("编辑高级键槽位 #{}", app.adv_slot))
-                    .size(16)
-                    .color(p.text_primary),
-                mode_row,
-                layer_row,
-                pick_bar,
-                pick_canvas,
-                key1_picker,
-                mode_specific,
-                Space::with_height(Length::Fixed(6.0)),
-                row![
-                    button(text("写入硬件槽位").size(13))
-                        .padding([9, 18])
-                        .style(chip_button_style(app.prefs.dark_mode, true))
-                        .on_press(Message::SaveAdvSlot),
-                    button(text("清空此槽位").size(13))
-                        .padding([9, 14])
-                        .style(danger_button_style(app.prefs.dark_mode))
-                        .on_press(Message::ClearAdvSlot(app.adv_slot)),
+        column![
+            text(format!("编辑槽位 #{}", app.adv_slot))
+                .size(16)
+                .color(p.text_primary),
+            scrollable(
+                column![
+                    container(mode_row.wrap())
+                        .padding(4)
+                        .style(segmented_track_style(app.prefs.dark_mode)),
+                    layer_row,
+                    pick_bar,
+                    pick_canvas,
+                    key1_picker,
+                    mode_specific,
                 ]
-                .spacing(10),
+                .spacing(12)
+            )
+            .height(Length::Fill),
+            row![
+                button(
+                    row![icon(Icon::Save, 14.0), text("写入硬件槽位").size(13)]
+                        .spacing(6)
+                        .align_y(Alignment::Center)
+                )
+                .padding([8, 12])
+                .style(chip_button_style(app.prefs.dark_mode, true))
+                .on_press(Message::SaveAdvSlot),
+                button(text("清空此槽位").size(13))
+                    .padding([8, 12])
+                    .style(danger_button_style(app.prefs.dark_mode))
+                    .on_press(Message::ClearAdvSlot(app.adv_slot)),
             ]
-            .spacing(12),
-        )
-        .height(Length::Fill),
+            .spacing(8),
+        ]
+        .spacing(12),
     )
     .width(Length::Fill)
     .height(Length::Fill)

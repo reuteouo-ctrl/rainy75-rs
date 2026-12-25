@@ -1,7 +1,8 @@
 use std::fmt;
 
 use iced::widget::{
-    button, column, container, pick_list, row, scrollable, text, text_input, toggler, Space,
+    button, column, container, pick_list, row, scrollable, text, text_input, toggler, tooltip,
+    Space,
 };
 use iced::{Alignment, Element, Length};
 use rainy75_core::{
@@ -9,8 +10,13 @@ use rainy75_core::{
     KEYCODE_CATALOG, KEY_COUNT_TOTAL, MACRO_MAX_ACTIONS,
 };
 
+use crate::icons::{icon, Icon};
 use crate::state::{Message, RainyApp};
-use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+use crate::theme::{
+    card_style, chip_button_style, danger_button_style, palette, segment_button_style,
+    segmented_track_style, soft_panel_style, wob_input_style, wob_pick_list_style,
+    wob_toggler_style,
+};
 use crate::views::keyboard::{
     view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
 };
@@ -43,7 +49,8 @@ impl fmt::Display for StopPick {
 }
 
 pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'a, Message> {
-    let p = palette(app.prefs.dark_mode);
+    let dark = app.prefs.dark_mode;
+    let p = palette(dark);
     let total_actions: usize = app.draft_macros.iter().map(|m| m.actions.len()).sum();
 
     // Left panel: 20 Global Macro slots
@@ -65,7 +72,7 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                     text(format!("宏 M{}", idx + 1)).size(13),
                     Space::with_width(Length::Fill),
                     text(status).size(11).color(if selected {
-                        iced::Color::from_rgb(0.05, 0.08, 0.12)
+                        iced::Color::WHITE
                     } else {
                         p.text_muted
                     }),
@@ -81,7 +88,9 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
 
     let left_panel = container(
         column![
-            text("全局宏库（20 组）").size(14).color(p.text_primary),
+            row![icon(Icon::ListOrdered, 15.0), text("全局宏库").size(15)]
+                .spacing(6)
+                .align_y(Alignment::Center),
             text(format!("动作池用量：{total_actions} / {MACRO_MAX_ACTIONS}"))
                 .size(12)
                 .color(if total_actions > MACRO_MAX_ACTIONS {
@@ -89,14 +98,19 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                 } else {
                     p.accent
                 }),
-            scrollable(slot_col).height(Length::Fill),
+            scrollable(slot_col).spacing(5).height(Length::Fill),
             button(
-                text(if app.macros_dirty {
-                    "保存全部宏到键盘 *"
-                } else {
-                    "保存全部宏到键盘"
-                })
-                .size(13)
+                row![
+                    icon(Icon::Save, 13.0),
+                    text(if app.macros_dirty {
+                        "保存宏 *"
+                    } else {
+                        "保存全部宏"
+                    })
+                    .size(12)
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center)
             )
             .width(Length::Fill)
             .padding([9, 12])
@@ -105,7 +119,7 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         ]
         .spacing(10),
     )
-    .width(Length::Fixed(225.0))
+    .width(Length::Fixed(150.0))
     .height(Length::Fill)
     .padding(14)
     .style(card_style(app.prefs.dark_mode));
@@ -124,15 +138,23 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         .collect();
 
     let record_btn = if app.macro_recording {
-        button(text("■ 停止录制 (Esc)").size(12))
-            .padding([6, 12])
-            .style(danger_button_style(app.prefs.dark_mode))
-            .on_press(Message::MacroToggleRecord)
+        button(
+            row![icon(Icon::Square, 13.0), text("停止录制 (Esc)").size(12)]
+                .spacing(6)
+                .align_y(Alignment::Center),
+        )
+        .padding([6, 12])
+        .style(danger_button_style(app.prefs.dark_mode))
+        .on_press(Message::MacroToggleRecord)
     } else {
-        button(text("● 开始键盘录制").size(12))
-            .padding([6, 12])
-            .style(chip_button_style(app.prefs.dark_mode, true))
-            .on_press(Message::MacroToggleRecord)
+        button(
+            row![icon(Icon::CircleDot, 13.0), text("开始录制").size(12)]
+                .spacing(6)
+                .align_y(Alignment::Center),
+        )
+        .padding([6, 12])
+        .style(chip_button_style(app.prefs.dark_mode, true))
+        .on_press(Message::MacroToggleRecord)
     };
 
     let mut add_bar = column![
@@ -144,7 +166,8 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
             toggler(cur_macro.enabled)
                 .label("启用此宏")
                 .on_toggle(Message::MacroToggleEnabled)
-                .text_size(12),
+                .text_size(12)
+                .style(wob_toggler_style(dark)),
             button(text("清空动作").size(12))
                 .padding([5, 10])
                 .style(danger_button_style(app.prefs.dark_mode))
@@ -157,19 +180,8 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
             toggler(app.macro_record_real_delay)
                 .label("记录真实间隔")
                 .on_toggle(Message::MacroToggleRecordRealDelay)
-                .text_size(12),
-            Space::with_width(Length::Fill),
-            text(if app.macro_recording {
-                "录制中：直接敲击键盘，按 Esc 结束"
-            } else {
-                "支持实时录制与单步延迟编辑"
-            })
-            .size(11)
-            .color(if app.macro_recording {
-                p.danger
-            } else {
-                p.text_muted
-            }),
+                .text_size(12)
+                .style(wob_toggler_style(dark)),
         ]
         .spacing(10)
         .align_y(Alignment::Center),
@@ -177,13 +189,19 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
             pick_list(basic_keys, Some(BasicKeyPick(app.macro_new_key)), |k| {
                 Message::MacroNewActionKey(k.0)
             })
-            .width(Length::Fixed(185.0)),
-            text("默认延迟(ms):").size(12).color(p.text_muted),
+            .style(wob_pick_list_style(app.prefs.dark_mode))
+            .width(Length::Fill),
+            text("延迟 ms").size(12).color(p.text_muted),
             text_input("20", &app.macro_new_delay)
                 .on_input(Message::MacroNewActionDelay)
+                .style(wob_input_style(dark))
                 .padding(6)
                 .size(12)
-                .width(Length::Fixed(65.0)),
+                .width(Length::Fixed(54.0)),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+        row![
             button(text("+ 完整点击").size(12))
                 .padding([6, 10])
                 .style(chip_button_style(app.prefs.dark_mode, true))
@@ -221,11 +239,7 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         );
     } else {
         for (i, a) in cur_macro.actions.iter().enumerate() {
-            let state_badge = if a.pressed {
-                "▼ 按下"
-            } else {
-                "▲ 抬起"
-            };
+            let state_badge = if a.pressed { "按下" } else { "抬起" };
             let state_col = if a.pressed { p.accent } else { p.success };
             action_rows = action_rows.push(
                 container(
@@ -234,63 +248,72 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                         text(state_badge).size(12).color(state_col),
                         text(keycode_display_name(a.keycode))
                             .size(13)
-                            .color(p.text_primary),
-                        Space::with_width(Length::Fill),
-                        text("延迟:").size(11).color(p.text_muted),
+                            .color(p.text_primary)
+                            .width(Length::Fill),
                         text_input("0", &a.delay_ms.to_string())
                             .on_input(move |s| Message::MacroUpdateActionDelay(i, s))
+                            .style(wob_input_style(dark))
                             .padding([3, 6])
                             .size(12)
-                            .width(Length::Fixed(62.0)),
+                            .width(Length::Fixed(46.0)),
                         text("ms").size(11).color(p.text_muted),
-                        button(text("↑").size(11))
-                            .padding([3, 7])
-                            .style(chip_button_style(app.prefs.dark_mode, false))
-                            .on_press(Message::MacroMoveActionUp(i)),
-                        button(text("↓").size(11))
-                            .padding([3, 7])
-                            .style(chip_button_style(app.prefs.dark_mode, false))
-                            .on_press(Message::MacroMoveActionDown(i)),
-                        button(text("删").size(11))
-                            .padding([3, 7])
-                            .style(danger_button_style(app.prefs.dark_mode))
-                            .on_press(Message::MacroDeleteAction(i)),
+                        tooltip(
+                            button(icon(Icon::ChevronUp, 13.0))
+                                .padding(4)
+                                .style(chip_button_style(app.prefs.dark_mode, false))
+                                .on_press(Message::MacroMoveActionUp(i)),
+                            "上移动作",
+                            tooltip::Position::Top
+                        ),
+                        tooltip(
+                            button(icon(Icon::ChevronDown, 13.0))
+                                .padding(4)
+                                .style(chip_button_style(app.prefs.dark_mode, false))
+                                .on_press(Message::MacroMoveActionDown(i)),
+                            "下移动作",
+                            tooltip::Position::Top
+                        ),
+                        tooltip(
+                            button(icon(Icon::Trash2, 13.0))
+                                .padding(4)
+                                .style(danger_button_style(app.prefs.dark_mode))
+                                .on_press(Message::MacroDeleteAction(i)),
+                            "删除动作",
+                            tooltip::Position::Top
+                        ),
                     ]
-                    .spacing(8)
+                    .spacing(5)
                     .align_y(Alignment::Center),
                 )
                 .padding([6, 10])
                 .width(Length::Fill)
-                .style(move |_| container::Style {
-                    background: Some(iced::Background::Color(p.bg_elevated)),
-                    border: iced::Border {
-                        color: p.border,
-                        width: 1.0,
-                        radius: 8.0.into(),
-                    },
-                    ..Default::default()
-                }),
+                .style(soft_panel_style(dark)),
             );
         }
     }
 
-    let center_panel =
-        container(column![add_bar, scrollable(action_rows).height(Length::Fill)].spacing(12))
-            .width(Length::FillPortion(3))
-            .height(Length::Fill)
-            .padding(14)
-            .style(card_style(app.prefs.dark_mode));
+    let center_panel = container(
+        column![
+            add_bar,
+            scrollable(action_rows).spacing(5).height(Length::Fill)
+        ]
+        .spacing(12),
+    )
+    .width(Length::FillPortion(3))
+    .height(Length::Fill)
+    .padding(14)
+    .style(card_style(app.prefs.dark_mode));
 
     // Right panel: Profile Macro Bindings (40 slots)
     let all_keys: Vec<PhysicalKeyPick> = (0..KEY_COUNT_TOTAL as u8).map(PhysicalKeyPick).collect();
     let stop_opts: Vec<StopPick> = MacroStopType::ALL.into_iter().map(StopPick).collect();
 
-    let mut layer_row = row![].spacing(4);
+    let mut layer_row = row![].spacing(2);
     for l in 0..6u8 {
         layer_row = layer_row.push(
             button(text(format!("L{l}")).size(11))
-                .padding([4, 7])
-                .style(chip_button_style(app.prefs.dark_mode, app.bind_layer == l))
+                .padding([4, 5])
+                .style(segment_button_style(dark, app.bind_layer == l))
                 .on_press(Message::BindLayerChanged(l)),
         );
     }
@@ -337,15 +360,7 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
             )
             .padding(8)
             .width(Length::Fill)
-            .style(move |_| container::Style {
-                background: Some(iced::Background::Color(p.bg_elevated)),
-                border: iced::Border {
-                    color: p.border,
-                    width: 1.0,
-                    radius: 8.0.into(),
-                },
-                ..Default::default()
-            }),
+            .style(soft_panel_style(dark)),
         );
     }
     if active_cnt == 0 {
@@ -358,7 +373,7 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
 
     let mut bind_form = column![
         row![
-            text(format!("将宏 M{} 绑定到按键", app.selected_macro + 1))
+            text(format!("绑定 M{}", app.selected_macro + 1))
                 .size(14)
                 .color(p.text_primary),
             Space::with_width(Length::Fill),
@@ -378,14 +393,18 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
             .on_press(Message::MacroToggleBindCanvas(!app.macro_show_bind_canvas)),
         ]
         .align_y(Alignment::Center),
-        layer_row,
+        container(layer_row)
+            .padding(3)
+            .style(segmented_track_style(dark)),
         pick_list(all_keys, Some(PhysicalKeyPick(app.bind_key)), |k| {
             Message::BindKeyChanged(k.0)
         })
+        .style(wob_pick_list_style(app.prefs.dark_mode))
         .width(Length::Fill),
         pick_list(stop_opts, Some(StopPick(app.bind_stop_type)), |s| {
             Message::BindStopTypeChanged(s.0)
         })
+        .style(wob_pick_list_style(app.prefs.dark_mode))
         .width(Length::Fill),
     ]
     .spacing(8);
@@ -396,6 +415,7 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                 text("重复次数：").size(12).color(p.text_muted),
                 text_input("3", &app.bind_repeat)
                     .on_input(Message::BindRepeatChanged)
+                    .style(wob_input_style(dark))
                     .padding(6)
                     .size(12)
                     .width(Length::Fixed(80.0)),
@@ -419,11 +439,11 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
             text(format!("已绑定列表 ({active_cnt}/40)"))
                 .size(13)
                 .color(p.text_muted),
-            scrollable(bind_list).height(Length::Fill),
+            scrollable(bind_list).spacing(5).height(Length::Fill),
         ]
         .spacing(12),
     )
-    .width(Length::Fixed(275.0))
+    .width(Length::Fixed(208.0))
     .height(Length::Fill)
     .padding(14)
     .style(card_style(app.prefs.dark_mode));

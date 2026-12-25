@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod capture_win;
+mod icons;
 mod key_map;
 mod state;
 mod theme;
@@ -26,12 +27,16 @@ use rainy75_core::{
 };
 use tokio::sync::mpsc as async_mpsc;
 
+use icons::{icon, Icon, LUCIDE_FONT_BYTES};
 use key_map::{logical_key_to_rainy, resolve_key_pressed};
 use state::{
     AdvModeChoice, AdvPickTarget, AppPreferences, LightingSubTab, Message, NavTab, RainyApp,
     ToastMessage,
 };
-use theme::{app_theme, card_style, chip_button_style, palette};
+use theme::{
+    app_theme, aurora_backdrop_style, card_style, chip_button_style, hsv_to_rgb, palette,
+    rgb_to_hsv,
+};
 use tray::{generate_app_icon_rgba, TrayAction, TrayController};
 use worker::{spawn_device_worker, WorkerCommand, WorkerEvent};
 
@@ -91,6 +96,7 @@ fn main() -> iced::Result {
         .subscription(subscription)
         .theme(theme_fn)
         .default_font(Font::with_name("Microsoft YaHei UI"))
+        .font(LUCIDE_FONT_BYTES)
         .window(window::Settings {
             size: Size::new(1260.0, 840.0),
             min_size: Some(Size::new(1020.0, 680.0)),
@@ -122,6 +128,7 @@ fn boot(
         main_window_id: None,
         window_hidden: start_hidden,
         prefs,
+        show_icon_licenses: false,
         keyboard_cache: canvas::Cache::new(),
         active_tab: NavTab::Keymap,
         available_devices: Vec::new(),
@@ -156,6 +163,7 @@ fn boot(
         realtime_leds: None,
         per_key_selection: BTreeSet::new(),
         paint_rgb: [56, 189, 248],
+        paint_hsv: rgb_to_hsv(56, 189, 248),
         draft_macros: vec![MacroSlot::default(); MACRO_SLOTS],
         macros_dirty: false,
         selected_macro: 0,
@@ -870,6 +878,14 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             app.lighting_dirty = true;
             Task::none()
         }
+        Message::LightingPickHsv { h, s, v } => {
+            app.draft_lighting.hue = h;
+            app.draft_lighting.saturation = s;
+            app.draft_lighting.brightness = v.min(240);
+            app.draft_lighting.color_mode = 0;
+            app.lighting_dirty = true;
+            Task::none()
+        }
         Message::LightingSpeedChanged(sp) => {
             app.draft_lighting.speed = sp;
             app.lighting_dirty = true;
@@ -988,19 +1004,24 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::PerKeyColorR(r) => {
-            app.paint_rgb[0] = r;
+            app.set_paint_rgb([r, app.paint_rgb[1], app.paint_rgb[2]]);
             Task::none()
         }
         Message::PerKeyColorG(g) => {
-            app.paint_rgb[1] = g;
+            app.set_paint_rgb([app.paint_rgb[0], g, app.paint_rgb[2]]);
             Task::none()
         }
         Message::PerKeyColorB(b) => {
-            app.paint_rgb[2] = b;
+            app.set_paint_rgb([app.paint_rgb[0], app.paint_rgb[1], b]);
             Task::none()
         }
         Message::PerKeyPickSwatch(rgb) => {
-            app.paint_rgb = rgb;
+            app.set_paint_rgb(rgb);
+            Task::none()
+        }
+        Message::PerKeyPickHsv { h, s, v } => {
+            app.paint_hsv = (h, s, v);
+            app.paint_rgb = hsv_to_rgb(h, s, v);
             Task::none()
         }
         Message::ApplyPerKeyStatic => {
@@ -1551,6 +1572,10 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             app.keyboard_cache.clear();
             Task::none()
         }
+        Message::ToggleIconLicenses => {
+            app.show_icon_licenses = !app.show_icon_licenses;
+            Task::none()
+        }
         Message::ToggleCloseToTray(on) => {
             app.prefs.close_to_tray = on;
             app.prefs.save();
@@ -1610,13 +1635,16 @@ fn view(app: &RainyApp) -> Element<'_, Message> {
             },
             None => container(
                 column![
+                    icons::icon_colored(Icon::Unplug, 30.0, p.accent),
                     text("等待连接 WOB Rainy75 V2").size(22).color(p.text_primary),
                     text(&app.status_text).size(13).color(p.text_muted),
                     text("支持 USB 有线模式（PID 0x3075）与 2.4G 无线接收器（PID 0x3071），支持热插拔自动检测重连。请确认官方 WOBHub 未独占设备。")
                         .size(12)
                         .color(p.text_muted),
                     Space::with_height(Length::Fixed(8.0)),
-                    button(text("立即扫描并连接").size(14))
+                    button(row![icon(Icon::RefreshCw, 15.0), text("立即扫描并连接").size(14)]
+                        .spacing(8)
+                        .align_y(Alignment::Center))
                         .padding([10, 22])
                         .style(chip_button_style(app.prefs.dark_mode, true))
                         .on_press(Message::Reconnect),
@@ -1633,13 +1661,15 @@ fn view(app: &RainyApp) -> Element<'_, Message> {
         },
     };
 
-    let content = container(column![top_banner, main_body].spacing(12))
+    let content = column![top_banner, main_body]
+        .spacing(12)
         .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(16);
+        .height(Length::Fill);
 
-    row![sidebar, content]
+    container(row![sidebar, content].spacing(14))
+        .padding(14)
         .width(Length::Fill)
         .height(Length::Fill)
+        .style(aurora_backdrop_style(app.prefs.dark_mode))
         .into()
 }

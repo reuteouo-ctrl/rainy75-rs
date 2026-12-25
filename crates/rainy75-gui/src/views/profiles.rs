@@ -1,14 +1,19 @@
 use iced::widget::{button, column, container, row, scrollable, text, toggler, Space};
-use iced::{Element, Length};
+use iced::{Alignment, Element, Length};
 use rainy75_core::DeviceSnapshot;
 
+use crate::icons::{icon, Icon};
 use crate::state::{Message, RainyApp};
-use crate::theme::{card_style, chip_button_style, palette};
+use crate::theme::{
+    card_style, chip_button_style, palette, pill_style, signal_card_style, wob_toggler_style,
+};
 
 pub fn view_profiles<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'a, Message> {
-    let p = palette(app.prefs.dark_mode);
+    let dark = app.prefs.dark_mode;
+    let p = palette(dark);
 
-    let mut cards = row![].spacing(12);
+    let mut cards = column![].spacing(10).width(Length::FillPortion(5));
+    let mut slot_row = row![].spacing(10);
     for slot in 0..4u8 {
         let is_active = snap.active_profile == slot;
         let is_enabled = match slot {
@@ -26,12 +31,22 @@ pub fn view_profiles<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
         };
 
         let mut card_col = column![
-            text(format!("板载配置 {}", slot + 1))
-                .size(16)
-                .color(if is_active { p.accent } else { p.text_primary }),
-            text(status_label)
-                .size(12)
-                .color(if is_active { p.success } else { p.text_muted }),
+            row![
+                icon(if is_active { Icon::Check } else { Icon::Layers }, 16.0),
+                text(format!("板载配置 {}", slot + 1)).size(16),
+            ]
+            .align_y(Alignment::Center)
+            .spacing(6),
+            container(text(status_label).size(11))
+                .padding([3, 7])
+                .style(pill_style(
+                    if is_active { p.signal_fill } else { p.bg_soft },
+                    if is_active {
+                        p.signal_ink
+                    } else {
+                        p.text_muted
+                    },
+                )),
             Space::with_height(Length::Fixed(8.0)),
         ]
         .spacing(4);
@@ -41,14 +56,16 @@ pub fn view_profiles<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                 toggler(snap.extra_profiles_enabled[0])
                     .label("启用配置 3")
                     .on_toggle(Message::ToggleExtraProfile2)
-                    .text_size(12),
+                    .text_size(12)
+                    .style(wob_toggler_style(dark)),
             );
         } else if slot == 3 {
             card_col = card_col.push(
                 toggler(snap.extra_profiles_enabled[1])
                     .label("启用配置 4")
                     .on_toggle(Message::ToggleExtraProfile3)
-                    .text_size(12),
+                    .text_size(12)
+                    .style(wob_toggler_style(dark)),
             );
         }
 
@@ -71,55 +88,48 @@ pub fn view_profiles<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
         }
         card_col = card_col.push(switch_btn);
 
-        cards = cards.push(
-            container(card_col)
-                .padding(16)
-                .width(Length::Fill)
-                .style(card_style(app.prefs.dark_mode)),
-        );
+        let card = container(card_col).padding(14).width(Length::Fill);
+        slot_row = slot_row.push(if is_active {
+            card.style(signal_card_style(dark))
+        } else {
+            card.style(card_style(dark))
+        });
+        if slot % 2 == 1 {
+            cards = cards.push(slot_row);
+            slot_row = row![].spacing(10);
+        }
     }
 
     let io_card = container(
         column![
-            text("配置文件导入与导出（JSON）").size(15).color(p.text_primary),
+            row![icon(Icon::FolderOpen, 16.0), text("本地配置文件").size(16)]
+                .spacing(7)
+                .align_y(Alignment::Center),
             text("可备份当前生效配置的 6 层键位映射、高级键、宏绑定、主背光与单键静态 RGB，或从本地 JSON 恢复。")
                 .size(12)
                 .color(p.text_muted),
-            row![
-                button(text("导出当前配置为 JSON").size(13))
-                    .padding([9, 18])
-                    .style(chip_button_style(app.prefs.dark_mode, true))
-                    .on_press(Message::ExportProfileJson),
-                button(text("从 JSON 导入并写入键盘").size(13))
-                    .padding([9, 18])
-                    .style(chip_button_style(app.prefs.dark_mode, false))
-                    .on_press(Message::ImportProfileJson),
-            ]
-            .spacing(12),
+            button(row![icon(Icon::Download, 15.0), text("导出当前配置").size(13)]
+                .spacing(7).align_y(Alignment::Center))
+                .width(Length::Fill)
+                .padding([8, 10])
+                .style(chip_button_style(dark, true))
+                .on_press(Message::ExportProfileJson),
+            button(row![icon(Icon::Upload, 15.0), text("导入并写入键盘").size(13)]
+                .spacing(7).align_y(Alignment::Center))
+                .width(Length::Fill)
+                .padding([8, 10])
+                .style(chip_button_style(dark, false))
+                .on_press(Message::ImportProfileJson),
+            text("也可通过托盘菜单切换板载配置。").size(12).color(p.text_muted),
         ]
         .spacing(12),
     )
     .padding(18)
-    .width(Length::Fill)
-    .style(card_style(app.prefs.dark_mode));
+    .width(Length::FillPortion(3))
+    .style(card_style(dark));
 
-    let note_card = container(
-        column![
-            text("板载配置说明").size(14).color(p.text_primary),
-            text("• 配置 1 与配置 2 默认开启；配置 3 与配置 4 需先启用扩展槽位后即可通过驱动或快捷键切换。")
-                .size(12)
-                .color(p.text_muted),
-            text("• 系统托盘右键菜单也支持一键快速切换 4 组板载配置。")
-                .size(12)
-                .color(p.text_muted),
-        ]
-        .spacing(6),
-    )
-    .padding(16)
-    .width(Length::Fill)
-    .style(card_style(app.prefs.dark_mode));
-
-    scrollable(column![cards, io_card, note_card].spacing(14))
+    scrollable(row![cards, io_card].spacing(12))
+        .spacing(5)
         .height(Length::Fill)
         .into()
 }

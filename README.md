@@ -17,7 +17,7 @@
 
 ## 简介
 
-`Rainy75-RS` 使用纯 Rust（[`iced 0.13`](https://github.com/iced-rs/iced) + Windows 原生 Overlapped HID + 系统托盘）完整替代官方 Electron 桌面端驱动（WOBHub）。单文件体积仅 **~8.2 MB**，无 Chromium / WebView2 依赖，采用纯事件驱动架构实现**托盘常驻 ~25 MB 内存、0.0% 静默 CPU**。
+`Rainy75-RS` 使用纯 Rust（[`iced 0.13`](https://github.com/iced-rs/iced) + Windows 原生 Overlapped HID + 系统托盘）完整替代官方 Electron 桌面端驱动（WOBHub）。以单文件发布，无 Chromium / WebView2 依赖，GUI 使用事件驱动的托盘模式。
 
 ## 下载与使用
 
@@ -52,7 +52,7 @@
 
 ## 实测性能对比
 
-在 Windows 11 实机连接 Rainy75 V2（USB 固件 `v0.89`）的同机实测结果：
+以下为首次发布时在 Windows 11 实机连接 Rainy75 V2（USB 固件 `v0.89`）的同机实测结果：
 
 | 运行模式 | 磁盘体积 | 进程数 | 首窗耗时 | 物理内存 (WS) | 私有内存 (Private) | 静默 CPU |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |

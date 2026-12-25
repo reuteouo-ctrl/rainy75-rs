@@ -1,4 +1,5 @@
 pub mod advanced;
+pub mod color_picker;
 pub mod keyboard;
 pub mod keymap;
 pub mod lighting;

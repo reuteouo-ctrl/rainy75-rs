@@ -3,8 +3,12 @@ use iced::{Alignment, Element, Length};
 use rainy75_core::device::summarize_debounce;
 use rainy75_core::{key_position_name, DeviceSnapshot, PollingRate, KEY_COUNT_PHYSICAL};
 
+use crate::icons::{icon, Icon};
 use crate::state::{Message, RainyApp};
-use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+use crate::theme::{
+    card_style, chip_button_style, danger_button_style, palette, segment_button_style,
+    segmented_track_style, soft_panel_style, wob_slider_style, wob_toggler_style,
+};
 use crate::views::keyboard::{
     view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
 };
@@ -17,18 +21,19 @@ pub fn view_settings<'a>(
     app: &'a RainyApp,
     snap: Option<&'a DeviceSnapshot>,
 ) -> Element<'a, Message> {
-    let p = palette(app.prefs.dark_mode);
+    let dark = app.prefs.dark_mode;
+    let p = palette(dark);
     let mut content = column![].spacing(14);
 
     if let Some(snap) = snap {
         // 1. Input Performance (Polling rate + Debounce)
-        let mut rate_row = row![].spacing(8);
+        let mut rate_row = row![].spacing(3);
         for rate in PollingRate::ALL {
             let active = snap.system.polling_rate == rate;
             rate_row = rate_row.push(
                 button(text(rate.label()).size(12))
-                    .padding([8, 14])
-                    .style(chip_button_style(app.prefs.dark_mode, active))
+                    .padding([6, 10])
+                    .style(segment_button_style(dark, active))
                     .on_press(Message::SetPollingRate(rate)),
             );
         }
@@ -82,10 +87,12 @@ pub fn view_settings<'a>(
 
         let input_card = container(
             column![
-                text("输入性能（回报率与防抖）")
-                    .size(15)
-                    .color(p.text_primary),
-                rate_row,
+                row![icon(Icon::Gauge, 17.0), text("输入性能").size(16)]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+                container(rate_row.wrap())
+                    .padding(4)
+                    .style(segmented_track_style(dark)),
                 text(format!(
                     "当前硬件防抖：按下 {} / 抬起 {}",
                     if p_uni {
@@ -101,39 +108,40 @@ pub fn view_settings<'a>(
                 ))
                 .size(12)
                 .color(p.text_muted),
-                press_presets,
+                press_presets.wrap(),
                 row![
                     text(format!("按下防抖：{} ms", app.draft_press_debounce))
                         .size(12)
-                        .width(Length::Fixed(120.0)),
+                        .width(114),
                     slider(
                         0..=50u8,
                         app.draft_press_debounce,
                         Message::PressDebounceChanged
                     )
-                    .width(Length::Fixed(260.0)),
+                    .width(Length::Fill)
+                    .style(wob_slider_style(dark)),
                 ]
                 .spacing(10)
                 .align_y(Alignment::Center),
-                rel_presets,
+                rel_presets.wrap(),
                 row![
                     text(format!("抬起防抖：{} ms", app.draft_release_debounce))
                         .size(12)
-                        .width(Length::Fixed(120.0)),
+                        .width(114),
                     slider(
                         0..=50u8,
                         app.draft_release_debounce,
                         Message::ReleaseDebounceChanged
                     )
-                    .width(Length::Fixed(260.0)),
-                    Space::with_width(Length::Fill),
-                    button(text("应用防抖到全键").size(12))
-                        .padding([7, 14])
-                        .style(chip_button_style(app.prefs.dark_mode, true))
-                        .on_press(Message::ApplyDebounce),
+                    .width(Length::Fill)
+                    .style(wob_slider_style(dark)),
                 ]
                 .spacing(10)
                 .align_y(Alignment::Center),
+                button(text("应用防抖到全键").size(12))
+                    .padding([7, 11])
+                    .style(chip_button_style(dark, true))
+                    .on_press(Message::ApplyDebounce),
             ]
             .spacing(10),
         )
@@ -158,9 +166,8 @@ pub fn view_settings<'a>(
 
         let mut per_key_col = column![
             row![
-                text("单键独立防抖微调（0x41 / 0x42）")
-                    .size(15)
-                    .color(p.text_primary),
+                icon(Icon::Keyboard, 17.0),
+                text("单键防抖").size(15).color(p.text_primary),
                 Space::with_width(Length::Fill),
                 button(
                     text(if app.show_debounce_canvas {
@@ -177,6 +184,7 @@ pub fn view_settings<'a>(
                 ))
                 .on_press(Message::DebounceToggleCanvas(!app.show_debounce_canvas)),
             ]
+            .spacing(7)
             .align_y(Alignment::Center),
             text(format!(
                 "当前选中：{} (#{sel_idx}) · 硬件读数：按下 {hw_p} ms / 抬起 {hw_r} ms",
@@ -216,7 +224,8 @@ pub fn view_settings<'a>(
                     app.draft_key_press_debounce,
                     Message::DebounceKeyPressChanged
                 )
-                .width(Length::Fixed(185.0)),
+                .width(Length::Fill)
+                .style(wob_slider_style(dark)),
                 Space::with_width(Length::Fixed(12.0)),
                 text(format!("此键抬起：{} ms", app.draft_key_release_debounce))
                     .size(12)
@@ -226,8 +235,8 @@ pub fn view_settings<'a>(
                     app.draft_key_release_debounce,
                     Message::DebounceKeyReleaseChanged
                 )
-                .width(Length::Fixed(185.0)),
-                Space::with_width(Length::Fill),
+                .width(Length::Fill)
+                .style(wob_slider_style(dark)),
                 button(text("仅写入此键").size(12))
                     .padding([7, 14])
                     .style(chip_button_style(app.prefs.dark_mode, true))
@@ -306,25 +315,21 @@ pub fn view_settings<'a>(
 
         let power_card = container(
             column![
-                text("电源、无线休眠与硬件统计")
-                    .size(15)
-                    .color(p.text_primary),
-                row![
-                    text(format!("电池状态：{bat_detail}"))
-                        .size(13)
-                        .color(p.success),
-                    Space::with_width(Length::Fixed(24.0)),
-                    text(format!("累计按键：{} 次", snap.system.total_key_presses))
-                        .size(13)
-                        .color(p.text_muted),
-                    Space::with_width(Length::Fixed(24.0)),
-                    text(format!("累计运行：{hrs} 小时 {mins} 分钟"))
-                        .size(13)
-                        .color(p.text_muted),
-                ]
+                row![icon(Icon::Battery, 17.0), text("无线电源").size(16)]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+                row![text(format!("电池状态：{bat_detail}"))
+                    .size(13)
+                    .color(p.battery_ink),]
                 .align_y(Alignment::Center),
-                light_row,
-                deep_row,
+                light_row.wrap(),
+                deep_row.wrap(),
+                text(format!(
+                    "按键 {} 次 · 运行 {hrs} 小时 {mins} 分钟",
+                    snap.system.total_key_presses
+                ))
+                .size(12)
+                .color(p.text_muted),
                 text(format!(
                     "副区模块：{} · 低电告警阈值：{}%",
                     snap.system.top_right_module.label_zh(),
@@ -367,17 +372,24 @@ pub fn view_settings<'a>(
 
         let mode_card = container(
             column![
-                text("系统模式与设备维护").size(15).color(p.text_primary),
+                row![
+                    icon(Icon::Shield, 17.0),
+                    text("系统模式与设备维护").size(16)
+                ]
+                .spacing(7)
+                .align_y(Alignment::Center),
                 row![
                     toggler(snap.system.win_locked)
                         .label("锁 Win 键（游戏防误触）")
                         .on_toggle(Message::ToggleWinLock)
-                        .text_size(13),
+                        .text_size(13)
+                        .style(wob_toggler_style(dark)),
                     Space::with_width(Length::Fixed(28.0)),
                     toggler(snap.system.mac_mode)
                         .label("Mac 键位模式（切换后会重启键盘）")
                         .on_toggle(Message::ToggleMacMode)
-                        .text_size(13),
+                        .text_size(13)
+                        .style(wob_toggler_style(dark)),
                 ]
                 .align_y(Alignment::Center),
                 row![
@@ -407,53 +419,86 @@ pub fn view_settings<'a>(
         .style(card_style(app.prefs.dark_mode));
 
         content = content
-            .push(input_card)
+            .push(row![input_card, power_card].spacing(12))
             .push(per_key_debounce_card)
-            .push(power_card)
             .push(mode_card);
     }
 
     // 4. Desktop client & Tray preferences (always available even when disconnected)
     let app_card = container(
-        column![
-            text("桌面端与系统托盘设置（Rainy75-RS）")
-                .size(15)
-                .color(p.text_primary),
-            row![
-                toggler(app.prefs.dark_mode)
-                    .label("深色主题")
-                    .on_toggle(Message::ToggleDarkMode)
-                    .text_size(13),
-                Space::with_width(Length::Fixed(24.0)),
+        row![
+            container(
+                column![
+                    row![
+                        icon(if dark { Icon::Moon } else { Icon::Sun }, 17.0),
+                        text("外观").size(16),
+                    ]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+                    toggler(app.prefs.dark_mode)
+                        .label(if dark {
+                            "深海蓝主题"
+                        } else {
+                            "冰蓝极光主题"
+                        })
+                        .on_toggle(Message::ToggleDarkMode)
+                        .text_size(13)
+                        .style(wob_toggler_style(dark)),
+                ]
+                .spacing(10)
+            )
+            .width(Length::FillPortion(2))
+            .padding(12)
+            .style(soft_panel_style(dark)),
+            column![
+                row![icon(Icon::PanelTop, 17.0), text("启动与托盘").size(16)]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
                 toggler(app.prefs.close_to_tray)
-                    .label("点击关闭按钮时最小化到系统托盘")
+                    .label("关闭窗口时最小化到托盘")
                     .on_toggle(Message::ToggleCloseToTray)
-                    .text_size(13),
-            ]
-            .align_y(Alignment::Center),
-            row![
+                    .text_size(13)
+                    .style(wob_toggler_style(dark)),
                 toggler(app.prefs.autostart)
                     .label("Windows 开机自动启动")
                     .on_toggle(Message::ToggleAutostart)
-                    .text_size(13),
-                Space::with_width(Length::Fixed(24.0)),
+                    .text_size(13)
+                    .style(wob_toggler_style(dark)),
                 toggler(app.prefs.start_minimized)
                     .label("开机自启时静默最小化到托盘")
                     .on_toggle(Message::ToggleStartMinimized)
-                    .text_size(13),
+                    .text_size(13)
+                    .style(wob_toggler_style(dark)),
             ]
-            .align_y(Alignment::Center),
-            text("纯 Rust 原生编译（iced + Windows 原生 HID + 系统托盘），无 Chromium / WebView 运行时开销。")
-                .size(12)
-                .color(p.text_muted),
+            .spacing(8)
+            .width(Length::FillPortion(3)),
         ]
-        .spacing(12),
+        .spacing(16),
     )
     .padding(16)
     .width(Length::Fill)
     .style(card_style(app.prefs.dark_mode));
 
-    content = content.push(app_card);
+    let licenses = button(
+        text(if app.show_icon_licenses {
+            "收起 Lucide 图标许可"
+        } else {
+            "Lucide 图标许可"
+        })
+        .size(12),
+    )
+    .padding([6, 10])
+    .style(chip_button_style(dark, false))
+    .on_press(Message::ToggleIconLicenses);
+    let mut settings = column![app_card, content, licenses].spacing(12);
+    if app.show_icon_licenses {
+        settings = settings.push(
+            container(text(include_str!("../../THIRD-PARTY-LICENSES.txt")).size(12))
+                .width(Length::Fill)
+                .padding(14)
+                .style(card_style(dark)),
+        );
+    }
 
-    scrollable(content).height(Length::Fill).into()
+    scrollable(settings).spacing(5).height(Length::Fill).into()
 }

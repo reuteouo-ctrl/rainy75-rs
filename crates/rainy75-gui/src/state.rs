@@ -12,6 +12,7 @@ use rainy75_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::theme::rgb_to_hsv;
 use crate::tray::{TrayAction, TrayController};
 use crate::worker::{DeviceWorkerHandle, WorkerEvent};
 
@@ -210,6 +211,11 @@ pub enum Message {
     LightingHueChanged(u8),
     LightingSatChanged(u8),
     LightingBriChanged(u8),
+    LightingPickHsv {
+        h: u8,
+        s: u8,
+        v: u8,
+    },
     LightingSpeedChanged(u8),
     LightingDirectionChanged(u8),
     LightingColorModeChanged(u8),
@@ -221,6 +227,11 @@ pub enum Message {
     PerKeyColorG(u8),
     PerKeyColorB(u8),
     PerKeyPickSwatch([u8; 3]),
+    PerKeyPickHsv {
+        h: u8,
+        s: u8,
+        v: u8,
+    },
     ApplyPerKeyStatic,
     ClearSelectedPerKeyStatic,
     ClearAllPerKeyStatic,
@@ -296,6 +307,7 @@ pub enum Message {
 
     // App preferences
     ToggleDarkMode(bool),
+    ToggleIconLicenses,
     ToggleCloseToTray(bool),
     ToggleAutostart(bool),
     ToggleStartMinimized(bool),
@@ -307,6 +319,7 @@ pub struct RainyApp {
     pub main_window_id: Option<window::Id>,
     pub window_hidden: bool,
     pub prefs: AppPreferences,
+    pub show_icon_licenses: bool,
     pub keyboard_cache: canvas::Cache,
 
     pub active_tab: NavTab,
@@ -345,6 +358,7 @@ pub struct RainyApp {
     pub realtime_leds: Option<Vec<[u8; 3]>>,
     pub per_key_selection: BTreeSet<usize>,
     pub paint_rgb: [u8; 3],
+    pub paint_hsv: (u8, u8, u8),
 
     // Macro editor state
     pub draft_macros: Vec<MacroSlot>,
@@ -452,6 +466,18 @@ impl RainyApp {
             }
         }
         self.keyboard_cache.clear();
+    }
+
+    pub fn set_paint_rgb(&mut self, [r, g, b]: [u8; 3]) {
+        let (h, s, v) = rgb_to_hsv(r, g, b);
+        let (previous_hue, previous_saturation, _) = self.paint_hsv;
+        // RGB has no hue at zero saturation and no saturation at zero value.
+        self.paint_hsv = (
+            if s == 0 { previous_hue } else { h },
+            if v == 0 { previous_saturation } else { s },
+            v,
+        );
+        self.paint_rgb = [r, g, b];
     }
 
     pub fn sync_selected_key_debounce(&mut self) {
