@@ -9,8 +9,11 @@ use rainy75_core::{
     DeviceSnapshot, SocdMode, KEYCODE_CATALOG, KEY_COUNT_TOTAL, MODIFIER_BITS,
 };
 
-use crate::state::{AdvModeChoice, Message, RainyApp};
+use crate::state::{AdvModeChoice, AdvPickTarget, Message, RainyApp};
 use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+use crate::views::keyboard::{
+    view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct KeyPick(u8);
@@ -301,33 +304,96 @@ pub fn view_advanced<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
         }
     };
 
+    let is_socd = app.adv_mode == AdvModeChoice::Socd;
+    let mut pick_bar = row![
+        text("画布点选目标：").size(12).color(p.text_muted),
+        button(
+            text(format!(
+                "按键 1 · {}",
+                key_position_name(app.adv_key1 as usize)
+            ))
+            .size(12)
+        )
+        .padding([5, 10])
+        .style(chip_button_style(
+            app.prefs.dark_mode,
+            app.adv_pick_target == AdvPickTarget::Key1
+        ))
+        .on_press(Message::AdvSelectPickTarget(AdvPickTarget::Key1)),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center);
+
+    if is_socd {
+        pick_bar = pick_bar.push(
+            button(
+                text(format!(
+                    "配对键 2 · {}",
+                    key_position_name(app.adv_key2 as usize)
+                ))
+                .size(12),
+            )
+            .padding([5, 10])
+            .style(chip_button_style(
+                app.prefs.dark_mode,
+                app.adv_pick_target == AdvPickTarget::Key2,
+            ))
+            .on_press(Message::AdvSelectPickTarget(AdvPickTarget::Key2)),
+        );
+    }
+
+    let pick_canvas = container(view_keyboard(KeyboardViewProps {
+        cache: &app.keyboard_cache,
+        snapshot: Some(snap),
+        layer: app.adv_layer,
+        selected_key: app.adv_key1 as usize,
+        secondary_key: is_socd.then_some(app.adv_key2 as usize),
+        multi_selection: &app.per_key_selection,
+        mode: KeyboardVisualMode::PickKeys,
+        selection_mode: KeyboardSelectionMode::AdvPick,
+        realtime_leds: None,
+        tester_held: None,
+        tester_tested: None,
+        tester_counts: None,
+        dark_mode: app.prefs.dark_mode,
+        height: 215.0,
+    }))
+    .padding(6)
+    .width(Length::Fill)
+    .style(card_style(app.prefs.dark_mode));
+
     let right_panel = container(
-        column![
-            text(format!("编辑高级键槽位 #{}", app.adv_slot))
-                .size(16)
-                .color(p.text_primary),
-            mode_row,
-            layer_row,
-            key1_picker,
-            mode_specific,
-            Space::with_height(Length::Fixed(10.0)),
-            row![
-                button(text("写入硬件槽位").size(13))
-                    .padding([9, 18])
-                    .style(chip_button_style(app.prefs.dark_mode, true))
-                    .on_press(Message::SaveAdvSlot),
-                button(text("清空此槽位").size(13))
-                    .padding([9, 14])
-                    .style(danger_button_style(app.prefs.dark_mode))
-                    .on_press(Message::ClearAdvSlot(app.adv_slot)),
+        scrollable(
+            column![
+                text(format!("编辑高级键槽位 #{}", app.adv_slot))
+                    .size(16)
+                    .color(p.text_primary),
+                mode_row,
+                layer_row,
+                pick_bar,
+                pick_canvas,
+                key1_picker,
+                mode_specific,
+                Space::with_height(Length::Fixed(6.0)),
+                row![
+                    button(text("写入硬件槽位").size(13))
+                        .padding([9, 18])
+                        .style(chip_button_style(app.prefs.dark_mode, true))
+                        .on_press(Message::SaveAdvSlot),
+                    button(text("清空此槽位").size(13))
+                        .padding([9, 14])
+                        .style(danger_button_style(app.prefs.dark_mode))
+                        .on_press(Message::ClearAdvSlot(app.adv_slot)),
+                ]
+                .spacing(10),
             ]
-            .spacing(10),
-        ]
-        .spacing(16),
+            .spacing(12),
+        )
+        .height(Length::Fill),
     )
     .width(Length::Fill)
     .height(Length::Fill)
-    .padding(18)
+    .padding(16)
     .style(card_style(app.prefs.dark_mode));
 
     row![left_panel, right_panel]

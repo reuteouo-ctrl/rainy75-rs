@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod capture_win;
+mod key_map;
 mod state;
 mod theme;
 mod tray;
@@ -8,20 +10,26 @@ mod worker;
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 use iced::futures::stream;
-use iced::widget::{button, column, container, row, text, Space};
-use iced::{window, Alignment, Element, Font, Length, Size, Subscription, Task, Theme};
+use iced::widget::{button, canvas, column, container, row, text, Space};
+use iced::{
+    event, keyboard, window, Alignment, Element, Font, Length, Size, Subscription, Task, Theme,
+};
 use rainy75_core::{
-    default_keycode, is_valid_advanced_output, set_autostart_enabled, AdvancedKeyRecord,
-    KeycodeCategory, LightingConfig, MacroAction, MacroBinding, MacroSlot, MacroStopType,
-    Rainy75Client, SocdMode, TopRightModule, ARROW_KEY_INDICES, DIGIT_KEY_INDICES,
-    KEY_COUNT_PHYSICAL, MACRO_SLOTS, WASD_KEY_INDICES,
+    default_keycode, is_basic_output, is_valid_advanced_output, key_position_name,
+    set_autostart_enabled, AdvancedKeyRecord, KeycodeCategory, LightingConfig, MacroAction,
+    MacroBinding, MacroSlot, MacroStopType, Rainy75Client, RealtimeFxConfig, RealtimeFxMode,
+    SocdMode, TopRightModule, ARROW_KEY_INDICES, DIGIT_KEY_INDICES, KEY_COUNT_PHYSICAL,
+    MACRO_MAX_ACTIONS, MACRO_SLOTS, WASD_KEY_INDICES,
 };
 use tokio::sync::mpsc as async_mpsc;
 
+use key_map::{logical_key_to_rainy, resolve_key_pressed};
 use state::{
-    AdvModeChoice, AppPreferences, LightingSubTab, Message, NavTab, RainyApp, ToastMessage,
+    AdvModeChoice, AdvPickTarget, AppPreferences, LightingSubTab, Message, NavTab, RainyApp,
+    ToastMessage,
 };
 use theme::{app_theme, card_style, chip_button_style, palette};
 use tray::{generate_app_icon_rgba, TrayAction, TrayController};
@@ -67,6 +75,9 @@ fn main() -> iced::Result {
 
     let (worker, worker_rx) = spawn_device_worker();
     let _ = WORKER_RX.set(Mutex::new(Some(worker_rx)));
+    let _ = worker
+        .tx
+        .send(WorkerCommand::SetWindowVisible(!start_hidden));
     let _ = worker.tx.send(WorkerCommand::ScanAndConnect {
         preferred_path: None,
     });
@@ -81,7 +92,7 @@ fn main() -> iced::Result {
         .theme(theme_fn)
         .default_font(Font::with_name("Microsoft YaHei UI"))
         .window(window::Settings {
-            size: Size::new(1240.0, 820.0),
+            size: Size::new(1260.0, 840.0),
             min_size: Some(Size::new(1020.0, 680.0)),
             exit_on_close_request: false,
             visible: !start_hidden,
@@ -111,11 +122,12 @@ fn boot(
         main_window_id: None,
         window_hidden: start_hidden,
         prefs,
+        keyboard_cache: canvas::Cache::new(),
         active_tab: NavTab::Keymap,
         available_devices: Vec::new(),
         active_device_path: None,
         snapshot: None,
-        status_text: "正在扫描 Rainy75 V2 设备...".to_string(),
+        status_text: "正在扫描 Rainy75 V2 设备（支持热插拔自动重连）...".to_string(),
         toast: None,
         active_layer: 0,
         selected_key: 0,
@@ -126,6 +138,7 @@ fn boot(
         adv_layer: 0,
         adv_key1: 45,
         adv_key2: 48,
+        adv_pick_target: AdvPickTarget::Key1,
         adv_output: -8,
         adv_hold_10ms: 30,
         adv_socd: SocdMode::LastInput,
@@ -139,6 +152,7 @@ fn boot(
             ..LightingConfig::default()
         },
         live_preview: false,
+        fx_config: RealtimeFxConfig::default(),
         realtime_leds: None,
         per_key_selection: BTreeSet::new(),
         paint_rgb: [56, 189, 248],
@@ -147,12 +161,27 @@ fn boot(
         selected_macro: 0,
         macro_new_key: 4, // 'A'
         macro_new_delay: "20".to_string(),
+        macro_recording: false,
+        macro_record_real_delay: true,
+        macro_last_event_at: None,
+        macro_recording_held: BTreeSet::new(),
+        macro_show_bind_canvas: false,
         bind_key: 13, // Home
         bind_layer: 0,
         bind_stop_type: MacroStopType::Once,
         bind_repeat: "3".to_string(),
+        tester_held: BTreeSet::new(),
+        tester_tested: BTreeSet::new(),
+        tester_counts: [0; KEY_COUNT_PHYSICAL],
+        tester_total_presses: 0,
+        tester_nkro_peak: 0,
+        tester_recent: Vec::new(),
         draft_press_debounce: 5,
         draft_release_debounce: 5,
+        debounce_key: 0,
+        draft_key_press_debounce: 5,
+        draft_key_release_debounce: 5,
+        show_debounce_canvas: false,
         confirm_factory_reset: false,
     };
 
@@ -169,13 +198,36 @@ fn theme_fn(app: &RainyApp) -> Theme {
 }
 
 /// 100% Event-driven subscription: ZERO timer polling and ZERO idle redraws!
-fn subscription(_app: &RainyApp) -> Subscription<Message> {
-    Subscription::batch([
+/// Keyboard listener is mounted ONLY on the KeyTester tab or while live macro recording is active.
+fn subscription(app: &RainyApp) -> Subscription<Message> {
+    let mut subs = vec![
         Subscription::run(worker_event_stream),
         Subscription::run(tray_action_stream),
         window::open_events().map(Message::WindowOpened),
         window::close_requests().map(Message::WindowCloseRequested),
-    ])
+    ];
+
+    if (app.active_tab == NavTab::KeyTester || app.macro_recording) && !app.window_hidden {
+        subs.push(event::listen_with(|ev, _status, _id| match ev {
+            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                physical_key,
+                key,
+                location,
+                ..
+            }) => Some(Message::KeyEventPressed {
+                physical: physical_key,
+                key,
+                location,
+            }),
+            iced::Event::Keyboard(keyboard::Event::KeyReleased { key, location, .. }) => {
+                Some(Message::KeyEventReleased { key, location })
+            }
+            iced::Event::Window(window::Event::Unfocused) => Some(Message::WindowUnfocused),
+            _ => None,
+        }));
+    }
+
+    Subscription::batch(subs)
 }
 
 fn sync_tray_tooltip(app: &RainyApp) {
@@ -187,27 +239,51 @@ fn sync_tray_tooltip(app: &RainyApp) {
             .battery
             .map(|b| format!("{}% ({})", b.percent, b.charge_state.label_zh()))
             .unwrap_or_else(|| "未知电量".into());
+        let fx_tag = if app.fx_config.mode.is_active() {
+            format!(" | {}", app.fx_config.mode.label_zh())
+        } else {
+            String::new()
+        };
         tray.set_tooltip(&format!(
-            "Rainy75-RS | {} | 配置 {} | {}",
+            "Rainy75-RS | {} | 配置 {} | {}{}",
             snap.connection.label_zh(),
             (snap.active_profile as usize) + 1,
-            bat
+            bat,
+            fx_tag
         ));
     } else {
-        tray.set_tooltip("Rainy75-RS | 未连接设备");
+        tray.set_tooltip("Rainy75-RS | 未连接设备（等待热插拔）");
     }
 }
 
 fn stop_live_preview(app: &mut RainyApp) {
     if app.live_preview {
         app.live_preview = false;
-        app.realtime_leds = None;
+        if !app.fx_config.mode.is_active() {
+            app.realtime_leds = None;
+            app.keyboard_cache.clear();
+        }
         let _ = app.worker.tx.send(WorkerCommand::SetLivePreview(false));
     }
 }
 
+fn stop_realtime_fx(app: &mut RainyApp) {
+    if app.fx_config.mode.is_active() {
+        app.fx_config.mode = RealtimeFxMode::Off;
+        app.realtime_leds = None;
+        app.keyboard_cache.clear();
+        let _ = app
+            .worker
+            .tx
+            .send(WorkerCommand::SetRealtimeFx(app.fx_config));
+        sync_tray_tooltip(app);
+    }
+}
+
 fn shutdown_and_exit(app: &mut RainyApp) -> Task<Message> {
+    app.stop_macro_recording();
     stop_live_preview(app);
+    stop_realtime_fx(app);
     app.worker.shutdown();
     iced::exit()
 }
@@ -253,15 +329,18 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
                     app.active_device_path = Some(device_path);
                     app.status_text = format!("已连接 {}", snap.product_name);
                     app.snapshot = Some(*snap);
+                    app.sync_selected_key_debounce();
                     if profile_changed || device_changed {
                         app.load_adv_slot_into_form(app.adv_slot);
                     }
+                    app.keyboard_cache.clear();
                     sync_tray_tooltip(app);
                 }
                 WorkerEvent::Disconnected(reason) => {
                     app.snapshot = None;
                     app.active_device_path = None;
                     app.live_preview = false;
+                    app.fx_config.mode = RealtimeFxMode::Off;
                     app.realtime_leds = None;
                     app.confirm_factory_reset = false;
                     app.status_text = reason.clone();
@@ -269,6 +348,7 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
                         text: reason,
                         is_error: true,
                     });
+                    app.keyboard_cache.clear();
                     sync_tray_tooltip(app);
                 }
                 WorkerEvent::BatteryUpdated(bat) => {
@@ -284,9 +364,24 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
                     sync_tray_tooltip(app);
                 }
                 WorkerEvent::RealtimeRgb(leds) => {
-                    if app.live_preview && !app.window_hidden {
+                    if (app.live_preview || app.fx_config.mode.is_active()) && !app.window_hidden {
                         app.realtime_leds = Some(leds);
+                        app.keyboard_cache.clear();
                     }
+                }
+                WorkerEvent::RealtimeFxStopped(reason) => {
+                    app.fx_config.mode = RealtimeFxMode::Off;
+                    if !app.live_preview {
+                        app.realtime_leds = None;
+                    }
+                    app.keyboard_cache.clear();
+                    if !reason.is_empty() {
+                        app.toast = Some(ToastMessage {
+                            text: reason,
+                            is_error: true,
+                        });
+                    }
+                    sync_tray_tooltip(app);
                 }
                 WorkerEvent::MacrosSaved => {
                     app.macros_dirty = false;
@@ -345,7 +440,9 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             app.main_window_id = Some(id);
             if app.prefs.close_to_tray && app.tray.is_some() {
                 app.window_hidden = true;
+                app.stop_macro_recording();
                 stop_live_preview(app);
+                let _ = app.worker.tx.send(WorkerCommand::SetWindowVisible(false));
                 window::change_mode(id, window::Mode::Hidden)
             } else {
                 shutdown_and_exit(app)
@@ -354,6 +451,8 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
         Message::ShowMainWindow(Some(id)) => {
             app.main_window_id = Some(id);
             app.window_hidden = false;
+            app.keyboard_cache.clear();
+            let _ = app.worker.tx.send(WorkerCommand::SetWindowVisible(true));
             Task::batch([
                 window::change_mode(id, window::Mode::Windowed),
                 window::minimize(id, false),
@@ -363,18 +462,171 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
         Message::HideMainWindow(Some(id)) => {
             app.main_window_id = Some(id);
             app.window_hidden = true;
+            app.stop_macro_recording();
             stop_live_preview(app);
+            let _ = app.worker.tx.send(WorkerCommand::SetWindowVisible(false));
             window::change_mode(id, window::Mode::Hidden)
         }
         Message::ShowMainWindow(None) | Message::HideMainWindow(None) => Task::none(),
+        Message::WindowUnfocused => {
+            if !app.tester_held.is_empty() {
+                app.tester_held.clear();
+                app.keyboard_cache.clear();
+            }
+            Task::none()
+        }
         Message::QuitApp => shutdown_and_exit(app),
 
+        // ==================== KEYBOARD EVENTS (KeyTester & Macro Recording) ====================
+        Message::KeyEventPressed {
+            physical,
+            key,
+            location,
+        } => {
+            let (phys_opt, code_opt) = resolve_key_pressed(physical, &key, location);
+            if app.macro_recording {
+                if code_opt == Some(41) {
+                    app.stop_macro_recording();
+                    app.toast = Some(ToastMessage {
+                        text: "已停止宏录制（按 Esc）".into(),
+                        is_error: false,
+                    });
+                    return Task::none();
+                }
+                if let Some(code) = code_opt {
+                    if is_basic_output(code) {
+                        // Ignore OS key-repeat while held.
+                        if !app.macro_recording_held.insert(code) {
+                            return Task::none();
+                        }
+                        let total_actions: usize =
+                            app.draft_macros.iter().map(|m| m.actions.len()).sum();
+                        if total_actions >= MACRO_MAX_ACTIONS {
+                            app.macro_recording_held.remove(&code);
+                            app.stop_macro_recording();
+                            app.toast = Some(ToastMessage {
+                                text: format!(
+                                    "宏动作池已达硬件上限 ({MACRO_MAX_ACTIONS})，已自动停止录制"
+                                ),
+                                is_error: true,
+                            });
+                            return Task::none();
+                        }
+                        let now = Instant::now();
+                        let default_delay = app.macro_new_delay.trim().parse::<u16>().unwrap_or(20);
+                        if app.macro_record_real_delay {
+                            if let Some(prev_at) = app.macro_last_event_at {
+                                let elapsed =
+                                    now.duration_since(prev_at).as_millis().clamp(1, 65535) as u16;
+                                if let Some(slot) = app.draft_macros.get_mut(app.selected_macro) {
+                                    if let Some(last) = slot.actions.last_mut() {
+                                        last.delay_ms = elapsed;
+                                    }
+                                }
+                            }
+                            app.macro_last_event_at = Some(now);
+                        }
+                        app.push_macro_action(MacroAction {
+                            keycode: code,
+                            pressed: true,
+                            delay_ms: default_delay,
+                        });
+                    }
+                }
+            } else if app.active_tab == NavTab::KeyTester {
+                if let Some(idx) = phys_opt {
+                    if idx < KEY_COUNT_PHYSICAL && app.tester_held.insert(idx) {
+                        app.tester_tested.insert(idx);
+                        app.tester_counts[idx] = app.tester_counts[idx].saturating_add(1);
+                        app.tester_total_presses = app.tester_total_presses.saturating_add(1);
+                        app.tester_nkro_peak = app.tester_nkro_peak.max(app.tester_held.len());
+                        app.tester_recent.push(format!(
+                            "▼ 按下 {} (#{idx}) · 本键累计 {} 次 · 当前同时 {} 键",
+                            key_position_name(idx),
+                            app.tester_counts[idx],
+                            app.tester_held.len()
+                        ));
+                        if app.tester_recent.len() > 24 {
+                            app.tester_recent.remove(0);
+                        }
+                        app.keyboard_cache.clear();
+                    }
+                }
+            }
+            Task::none()
+        }
+        Message::KeyEventReleased { key, location } => {
+            let (phys_opt, code_opt) = logical_key_to_rainy(&key, location);
+            if app.macro_recording {
+                if let Some(code) = code_opt {
+                    if app.macro_recording_held.remove(&code) {
+                        let total_actions: usize =
+                            app.draft_macros.iter().map(|m| m.actions.len()).sum();
+                        if total_actions < MACRO_MAX_ACTIONS {
+                            let now = Instant::now();
+                            let default_delay =
+                                app.macro_new_delay.trim().parse::<u16>().unwrap_or(20);
+                            if app.macro_record_real_delay {
+                                if let Some(prev_at) = app.macro_last_event_at {
+                                    let elapsed =
+                                        now.duration_since(prev_at).as_millis().clamp(1, 65535)
+                                            as u16;
+                                    if let Some(slot) = app.draft_macros.get_mut(app.selected_macro)
+                                    {
+                                        if let Some(last) = slot.actions.last_mut() {
+                                            last.delay_ms = elapsed;
+                                        }
+                                    }
+                                }
+                                app.macro_last_event_at = Some(now);
+                            }
+                            app.push_macro_action(MacroAction {
+                                keycode: code,
+                                pressed: false,
+                                delay_ms: default_delay,
+                            });
+                        }
+                    }
+                }
+            } else if app.active_tab == NavTab::KeyTester {
+                if let Some(idx) = phys_opt {
+                    if app.tester_held.remove(&idx) {
+                        app.tester_recent
+                            .push(format!("▲ 抬起 {} (#{idx})", key_position_name(idx)));
+                        if app.tester_recent.len() > 24 {
+                            app.tester_recent.remove(0);
+                        }
+                        app.keyboard_cache.clear();
+                    }
+                }
+            }
+            Task::none()
+        }
+        Message::TesterReset => {
+            app.tester_held.clear();
+            app.tester_tested.clear();
+            app.tester_counts = [0; KEY_COUNT_PHYSICAL];
+            app.tester_total_presses = 0;
+            app.tester_nkro_peak = 0;
+            app.tester_recent.clear();
+            app.keyboard_cache.clear();
+            Task::none()
+        }
+
+        // ==================== NAVIGATION & CONNECTION ====================
         Message::SelectTab(tab) => {
+            if tab != NavTab::Macros {
+                app.stop_macro_recording();
+            }
+            if tab != NavTab::KeyTester {
+                app.tester_held.clear();
+            }
             app.active_tab = tab;
             app.confirm_factory_reset = false;
             if tab != NavTab::Lighting {
                 stop_live_preview(app);
             }
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::Reconnect => {
@@ -409,10 +661,12 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
         // ==================== KEYMAP ====================
         Message::SelectLayer(l) => {
             app.active_layer = l.min(5);
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::SelectKey(idx) => {
             app.selected_key = idx;
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::SelectKeycodeCategory(cat) => {
@@ -467,22 +721,49 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
         }
         Message::SelectAdvMode(mode) => {
             app.adv_mode = mode;
+            if mode != AdvModeChoice::Socd {
+                app.adv_pick_target = AdvPickTarget::Key1;
+            }
             let allow_fn = mode == AdvModeChoice::ToggleHold;
             if !is_valid_advanced_output(app.adv_output, allow_fn) {
                 app.adv_output = -8; // LCtrl safe fallback
             }
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::AdvLayerChanged(l) => {
             app.adv_layer = l.min(5);
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::AdvKey1Changed(k) => {
             app.adv_key1 = k;
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::AdvKey2Changed(k) => {
             app.adv_key2 = k;
+            app.keyboard_cache.clear();
+            Task::none()
+        }
+        Message::AdvSelectPickTarget(target) => {
+            app.adv_pick_target = target;
+            Task::none()
+        }
+        Message::AdvCanvasKeyClicked(idx) => {
+            let k = (idx.min(KEY_COUNT_PHYSICAL - 1)) as u8;
+            match app.adv_pick_target {
+                AdvPickTarget::Key1 => {
+                    app.adv_key1 = k;
+                    if app.adv_mode == AdvModeChoice::Socd {
+                        app.adv_pick_target = AdvPickTarget::Key2;
+                    }
+                }
+                AdvPickTarget::Key2 => {
+                    app.adv_key2 = k;
+                }
+            }
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::AdvOutputChanged(c) => {
@@ -550,6 +831,7 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
         // ==================== LIGHTING ====================
         Message::SelectLightingSubTab(t) => {
             app.lighting_tab = t;
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::LightingTogglePower(on) => {
@@ -619,17 +901,78 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::ToggleLivePreview(on) => {
+            if on && app.fx_config.mode.is_active() {
+                stop_realtime_fx(app);
+            }
             app.live_preview = on;
-            if !on {
+            if !on && !app.fx_config.mode.is_active() {
                 app.realtime_leds = None;
+                app.keyboard_cache.clear();
             }
             let _ = app.worker.tx.send(WorkerCommand::SetLivePreview(on));
+            Task::none()
+        }
+        Message::FxModeChanged(mode) => {
+            if mode.is_active() {
+                stop_live_preview(app);
+            }
+            app.fx_config.mode = mode;
+            if !mode.is_active() {
+                app.realtime_leds = None;
+                app.keyboard_cache.clear();
+            }
+            let _ = app
+                .worker
+                .tx
+                .send(WorkerCommand::SetRealtimeFx(app.fx_config));
+            sync_tray_tooltip(app);
+            Task::none()
+        }
+        Message::FxPaletteChanged(pal) => {
+            app.fx_config.palette = pal;
+            if app.fx_config.mode.is_active() {
+                let _ = app
+                    .worker
+                    .tx
+                    .send(WorkerCommand::SetRealtimeFx(app.fx_config));
+            }
+            Task::none()
+        }
+        Message::FxSensitivityChanged(val) => {
+            app.fx_config.sensitivity = val.clamp(0.2, 5.0);
+            if app.fx_config.mode.is_active() {
+                let _ = app
+                    .worker
+                    .tx
+                    .send(WorkerCommand::SetRealtimeFx(app.fx_config));
+            }
+            Task::none()
+        }
+        Message::FxSmoothingChanged(val) => {
+            app.fx_config.smoothing = val.clamp(0.0, 0.95);
+            if app.fx_config.mode.is_active() {
+                let _ = app
+                    .worker
+                    .tx
+                    .send(WorkerCommand::SetRealtimeFx(app.fx_config));
+            }
+            Task::none()
+        }
+        Message::FxBrightnessChanged(val) => {
+            app.fx_config.brightness = val.min(240);
+            if app.fx_config.mode.is_active() {
+                let _ = app
+                    .worker
+                    .tx
+                    .send(WorkerCommand::SetRealtimeFx(app.fx_config));
+            }
             Task::none()
         }
         Message::PerKeyToggleSelect(idx) => {
             if !app.per_key_selection.remove(&idx) {
                 app.per_key_selection.insert(idx);
             }
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::PerKeyQuickSelect(preset) => {
@@ -641,6 +984,7 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
                 "arrows" => app.per_key_selection.extend(ARROW_KEY_INDICES),
                 _ => {}
             }
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::PerKeyColorR(r) => {
@@ -737,6 +1081,7 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
 
         // ==================== MACROS ====================
         Message::SelectMacroSlot(idx) => {
+            app.stop_macro_recording();
             app.selected_macro = idx.min(MACRO_SLOTS - 1);
             Task::none()
         }
@@ -753,6 +1098,43 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
         }
         Message::MacroNewActionDelay(s) => {
             app.macro_new_delay = s.chars().filter(|c| c.is_ascii_digit()).take(5).collect();
+            Task::none()
+        }
+        Message::MacroToggleRecord => {
+            if app.macro_recording {
+                app.stop_macro_recording();
+                app.toast = Some(ToastMessage {
+                    text: "已停止宏录制，可调整每步延迟后点击左下角保存".into(),
+                    is_error: false,
+                });
+            } else {
+                app.macro_recording = true;
+                app.macro_last_event_at = None;
+                app.macro_recording_held.clear();
+                app.toast = Some(ToastMessage {
+                    text: "宏录制已开始：请直接敲击键盘，按 Esc 结束录制".into(),
+                    is_error: false,
+                });
+            }
+            Task::none()
+        }
+        Message::MacroToggleRecordRealDelay(on) => {
+            app.macro_record_real_delay = on;
+            Task::none()
+        }
+        Message::MacroUpdateActionDelay(idx, s) => {
+            let digits: String = s.chars().filter(|c| c.is_ascii_digit()).take(5).collect();
+            let val = if digits.is_empty() {
+                0
+            } else {
+                digits.parse::<u32>().unwrap_or(0).min(u16::MAX as u32) as u16
+            };
+            if let Some(slot) = app.draft_macros.get_mut(app.selected_macro) {
+                if let Some(action) = slot.actions.get_mut(idx) {
+                    action.delay_ms = val;
+                    app.macros_dirty = true;
+                }
+            }
             Task::none()
         }
         Message::MacroAddTapAction => {
@@ -825,6 +1207,7 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::MacroClearActions => {
+            app.stop_macro_recording();
             if let Some(m) = app.draft_macros.get_mut(app.selected_macro) {
                 m.actions.clear();
                 m.enabled = false;
@@ -833,18 +1216,31 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::SaveAllMacros => {
+            app.stop_macro_recording();
             let _ = app
                 .worker
                 .tx
                 .send(WorkerCommand::SaveMacros(app.draft_macros.clone()));
             Task::none()
         }
+        Message::MacroToggleBindCanvas(show) => {
+            app.macro_show_bind_canvas = show;
+            app.keyboard_cache.clear();
+            Task::none()
+        }
+        Message::MacroBindCanvasKeyClicked(idx) => {
+            app.bind_key = (idx.min(KEY_COUNT_PHYSICAL - 1)) as u8;
+            app.keyboard_cache.clear();
+            Task::none()
+        }
         Message::BindKeyChanged(k) => {
             app.bind_key = k;
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::BindLayerChanged(l) => {
             app.bind_layer = l.min(5);
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::BindStopTypeChanged(st) => {
@@ -1087,6 +1483,33 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
             });
             Task::none()
         }
+        Message::DebounceToggleCanvas(show) => {
+            app.show_debounce_canvas = show;
+            app.keyboard_cache.clear();
+            Task::none()
+        }
+        Message::DebounceSelectKey(idx) => {
+            app.debounce_key = idx.min(KEY_COUNT_PHYSICAL - 1);
+            app.sync_selected_key_debounce();
+            app.keyboard_cache.clear();
+            Task::none()
+        }
+        Message::DebounceKeyPressChanged(ms) => {
+            app.draft_key_press_debounce = ms;
+            Task::none()
+        }
+        Message::DebounceKeyReleaseChanged(ms) => {
+            app.draft_key_release_debounce = ms;
+            Task::none()
+        }
+        Message::ApplyDebounceKey => {
+            let _ = app.worker.tx.send(WorkerCommand::SetDebounceKey {
+                key_index: app.debounce_key,
+                press_ms: app.draft_key_press_debounce,
+                release_ms: app.draft_key_release_debounce,
+            });
+            Task::none()
+        }
         Message::ToggleWinLock(on) => {
             if let Some(snap) = &app.snapshot {
                 let _ = app.worker.tx.send(WorkerCommand::SetMacAndWinlock {
@@ -1125,6 +1548,7 @@ fn update(app: &mut RainyApp, message: Message) -> Task<Message> {
         Message::ToggleDarkMode(on) => {
             app.prefs.dark_mode = on;
             app.prefs.save();
+            app.keyboard_cache.clear();
             Task::none()
         }
         Message::ToggleCloseToTray(on) => {
@@ -1174,6 +1598,7 @@ fn view(app: &RainyApp) -> Element<'_, Message> {
 
     let main_body: Element<'_, Message> = match app.active_tab {
         NavTab::Settings => views::settings::view_settings(app, app.snapshot.as_ref()),
+        NavTab::KeyTester => views::tester::view_tester(app),
         _ => match &app.snapshot {
             Some(snap) => match app.active_tab {
                 NavTab::Keymap => views::keymap::view_keymap(app, snap),
@@ -1181,13 +1606,13 @@ fn view(app: &RainyApp) -> Element<'_, Message> {
                 NavTab::Lighting => views::lighting::view_lighting(app, snap),
                 NavTab::Macros => views::macros::view_macros(app, snap),
                 NavTab::Profiles => views::profiles::view_profiles(app, snap),
-                NavTab::Settings => unreachable!(),
+                NavTab::KeyTester | NavTab::Settings => unreachable!(),
             },
             None => container(
                 column![
                     text("等待连接 WOB Rainy75 V2").size(22).color(p.text_primary),
                     text(&app.status_text).size(13).color(p.text_muted),
-                    text("支持 USB 有线模式（PID 0x3075）与 2.4G 无线接收器（PID 0x3071）。请确认官方 WOBHub 未独占设备。")
+                    text("支持 USB 有线模式（PID 0x3075）与 2.4G 无线接收器（PID 0x3071），支持热插拔自动检测重连。请确认官方 WOBHub 未独占设备。")
                         .size(12)
                         .color(p.text_muted),
                     Space::with_height(Length::Fixed(8.0)),

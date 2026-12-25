@@ -7,7 +7,9 @@ use rainy75_core::{
 
 use crate::state::{Message, RainyApp};
 use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
-use crate::views::keyboard::{view_keyboard, KeyboardSelectionMode, KeyboardVisualMode};
+use crate::views::keyboard::{
+    view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
+};
 
 pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'a, Message> {
     let p = palette(app.prefs.dark_mode);
@@ -47,16 +49,22 @@ pub fn view_keymap<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
     );
 
     // Visual 81-key canvas
-    let board = container(view_keyboard(
-        snap,
-        app.active_layer,
-        app.selected_key,
-        &app.per_key_selection,
-        KeyboardVisualMode::Keymap,
-        KeyboardSelectionMode::SingleKey,
-        None,
-        app.prefs.dark_mode,
-    ))
+    let board = container(view_keyboard(KeyboardViewProps {
+        cache: &app.keyboard_cache,
+        snapshot: Some(snap),
+        layer: app.active_layer,
+        selected_key: app.selected_key,
+        secondary_key: None,
+        multi_selection: &app.per_key_selection,
+        mode: KeyboardVisualMode::Keymap,
+        selection_mode: KeyboardSelectionMode::SingleKey,
+        realtime_leds: None,
+        tester_held: None,
+        tester_tested: None,
+        tester_counts: None,
+        dark_mode: app.prefs.dark_mode,
+        height: 315.0,
+    }))
     .padding(10)
     .width(Length::Fill)
     .style(card_style(app.prefs.dark_mode));

@@ -22,15 +22,15 @@ try {
     $env:RUSTFLAGS = ""
     cargo test -p rainy75-core
 
-    # 2. Build release binaries (MSVC native OR self-contained gnullvm + rust-lld)
-    if ($activeHost -like "*msvc*") {
+    # 2. Build release binaries (MSVC/gnullvm native OR legacy windows-gnu + rust-lld fallback)
+    if ($activeHost -like "*msvc*" -or $activeHost -like "*gnullvm*") {
         cargo build --release --workspace
         $outDir = Join-Path $targetRoot "release"
     } else {
         $toolchainDir = Join-Path $env:USERPROFILE ".rustup\toolchains\stable-x86_64-pc-windows-gnu"
         $lld = Join-Path $toolchainDir "lib\rustlib\x86_64-pc-windows-gnu\bin\rust-lld.exe"
         if (-not (Test-Path $lld)) {
-            throw "未找到 $lld，请确认已安装 stable-x86_64-pc-windows-gnu 及 x86_64-pc-windows-gnullvm 目标。"
+            throw "rust-lld.exe not found at $lld. Install MSVC/gnullvm toolchain or x86_64-pc-windows-gnu target."
         }
 
         $stubDir = Join-Path $targetRoot "win-stubs"

@@ -9,6 +9,7 @@ pub mod keycodes;
 pub mod layout;
 pub mod models;
 pub mod protocol;
+pub mod realtime_fx;
 
 pub use device::{DeviceEvent, ExportedProfile, Rainy75Client};
 pub use error::{RainyError, Result};
@@ -29,4 +30,8 @@ pub use protocol::{
     format_fw_version, key_index_to_light_index, HID_REPORT_PAYLOAD_SIZE, KEY_COUNT_PHYSICAL,
     KEY_COUNT_TOTAL, LAYER_COUNT, LED_COUNT_KEYS, MACRO_BINDING_SLOTS, MACRO_MAX_ACTIONS,
     MACRO_SLOTS, MATRIX_LED_COUNT, PID_RECEIVER, PID_USB, PROFILE_COUNT, VENDOR_ID,
+};
+pub use realtime_fx::{
+    AudioPalette, AudioSpectrumAnalyzer, RealtimeFxConfig, RealtimeFxEngine, RealtimeFxMode,
+    SCREEN_GRID_H, SCREEN_GRID_LEN, SCREEN_GRID_W, SPECTRUM_BANDS,
 };

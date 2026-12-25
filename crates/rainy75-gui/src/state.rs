@@ -1,10 +1,14 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::time::Instant;
 
+use iced::keyboard::{key, Key, Location};
+use iced::widget::canvas;
 use iced::window;
 use rainy75_core::{
-    get_autostart_state, DeviceSnapshot, HidDeviceInfo, KeycodeCategory, LightingConfig,
-    MacroAction, MacroSlot, MacroStopType, PollingRate, SocdMode,
+    get_autostart_state, AudioPalette, DeviceSnapshot, HidDeviceInfo, KeycodeCategory,
+    LightingConfig, MacroAction, MacroSlot, MacroStopType, PollingRate, RealtimeFxConfig,
+    RealtimeFxMode, SocdMode, KEY_COUNT_PHYSICAL,
 };
 use serde::{Deserialize, Serialize};
 
@@ -17,16 +21,18 @@ pub enum NavTab {
     AdvancedKeys,
     Lighting,
     Macros,
+    KeyTester,
     Profiles,
     Settings,
 }
 
 impl NavTab {
-    pub const ALL: [NavTab; 6] = [
+    pub const ALL: [NavTab; 7] = [
         Self::Keymap,
         Self::AdvancedKeys,
         Self::Lighting,
         Self::Macros,
+        Self::KeyTester,
         Self::Profiles,
         Self::Settings,
     ];
@@ -37,6 +43,7 @@ impl NavTab {
             Self::AdvancedKeys => "高级按键",
             Self::Lighting => "灯光控制",
             Self::Macros => "宏编辑器",
+            Self::KeyTester => "按键测试",
             Self::Profiles => "配置方案",
             Self::Settings => "系统设置",
         }
@@ -47,6 +54,7 @@ impl NavTab {
 pub enum LightingSubTab {
     Effects,
     PerKey,
+    RealtimeFx,
     Matrix,
 }
 
@@ -74,6 +82,12 @@ impl AdvModeChoice {
             Self::KeyOverride => "修饰键覆写",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdvPickTarget {
+    Key1,
+    Key2,
 }
 
 #[derive(Debug, Clone)]
@@ -143,7 +157,19 @@ pub enum Message {
     WindowCloseRequested(window::Id),
     ShowMainWindow(Option<window::Id>),
     HideMainWindow(Option<window::Id>),
+    WindowUnfocused,
     QuitApp,
+
+    // Global keyboard events (active only on KeyTester tab or while macro recording)
+    KeyEventPressed {
+        physical: key::Physical,
+        key: Key,
+        location: Location,
+    },
+    KeyEventReleased {
+        key: Key,
+        location: Location,
+    },
 
     // Navigation & Connection
     SelectTab(NavTab),
@@ -167,6 +193,8 @@ pub enum Message {
     AdvLayerChanged(u8),
     AdvKey1Changed(u8),
     AdvKey2Changed(u8),
+    AdvSelectPickTarget(AdvPickTarget),
+    AdvCanvasKeyClicked(usize),
     AdvOutputChanged(i16),
     AdvHoldMsChanged(u8),
     AdvSocdModeChanged(SocdMode),
@@ -196,6 +224,12 @@ pub enum Message {
     ApplyPerKeyStatic,
     ClearSelectedPerKeyStatic,
     ClearAllPerKeyStatic,
+    // Realtime USB FX
+    FxModeChanged(RealtimeFxMode),
+    FxPaletteChanged(AudioPalette),
+    FxSensitivityChanged(f32),
+    FxSmoothingChanged(f32),
+    FxBrightnessChanged(u8),
     // Optional 7x7 Matrix
     MatrixTogglePower(bool),
     MatrixSelectEffect(u8),
@@ -212,18 +246,26 @@ pub enum Message {
     MacroNewActionDelay(String),
     MacroAddTapAction,
     MacroAddSingleAction(bool),
+    MacroUpdateActionDelay(usize, String),
+    MacroToggleRecord,
+    MacroToggleRecordRealDelay(bool),
     MacroDeleteAction(usize),
     MacroMoveActionUp(usize),
     MacroMoveActionDown(usize),
     MacroClearActions,
     SaveAllMacros,
     // Macro bindings
+    MacroToggleBindCanvas(bool),
+    MacroBindCanvasKeyClicked(usize),
     BindKeyChanged(u8),
     BindLayerChanged(u8),
     BindStopTypeChanged(MacroStopType),
     BindRepeatChanged(String),
     CreateMacroBinding,
     ClearMacroBinding(usize),
+
+    // Key Matrix Tester tab
+    TesterReset,
 
     // Profiles tab
     SwitchProfile(u8),
@@ -241,6 +283,11 @@ pub enum Message {
     PressDebounceChanged(u8),
     ReleaseDebounceChanged(u8),
     ApplyDebounce,
+    DebounceToggleCanvas(bool),
+    DebounceSelectKey(usize),
+    DebounceKeyPressChanged(u8),
+    DebounceKeyReleaseChanged(u8),
+    ApplyDebounceKey,
     ToggleWinLock(bool),
     ToggleMacMode(bool),
     RequestFactoryReset,
@@ -260,6 +307,7 @@ pub struct RainyApp {
     pub main_window_id: Option<window::Id>,
     pub window_hidden: bool,
     pub prefs: AppPreferences,
+    pub keyboard_cache: canvas::Cache,
 
     pub active_tab: NavTab,
     pub available_devices: Vec<HidDeviceInfo>,
@@ -280,6 +328,7 @@ pub struct RainyApp {
     pub adv_layer: u8,
     pub adv_key1: u8,
     pub adv_key2: u8,
+    pub adv_pick_target: AdvPickTarget,
     pub adv_output: i16,
     pub adv_hold_10ms: u8,
     pub adv_socd: SocdMode,
@@ -292,6 +341,7 @@ pub struct RainyApp {
     pub lighting_dirty: bool,
     pub draft_matrix_lighting: LightingConfig,
     pub live_preview: bool,
+    pub fx_config: RealtimeFxConfig,
     pub realtime_leds: Option<Vec<[u8; 3]>>,
     pub per_key_selection: BTreeSet<usize>,
     pub paint_rgb: [u8; 3],
@@ -302,25 +352,42 @@ pub struct RainyApp {
     pub selected_macro: usize,
     pub macro_new_key: i16,
     pub macro_new_delay: String,
+    pub macro_recording: bool,
+    pub macro_record_real_delay: bool,
+    pub macro_last_event_at: Option<Instant>,
+    pub macro_recording_held: BTreeSet<i16>,
+    pub macro_show_bind_canvas: bool,
     pub bind_key: u8,
     pub bind_layer: u8,
     pub bind_stop_type: MacroStopType,
     pub bind_repeat: String,
 
+    // Key Matrix Tester state (100% local, zero HID writes)
+    pub tester_held: BTreeSet<usize>,
+    pub tester_tested: BTreeSet<usize>,
+    pub tester_counts: [u32; KEY_COUNT_PHYSICAL],
+    pub tester_total_presses: u64,
+    pub tester_nkro_peak: usize,
+    pub tester_recent: Vec<String>,
+
     // System settings draft state
     pub draft_press_debounce: u8,
     pub draft_release_debounce: u8,
+    pub debounce_key: usize,
+    pub draft_key_press_debounce: u8,
+    pub draft_key_release_debounce: u8,
+    pub show_debounce_canvas: bool,
     pub confirm_factory_reset: bool,
 }
 
 impl RainyApp {
     pub fn load_adv_slot_into_form(&mut self, slot: usize) {
         self.adv_slot = slot.clamp(1, 39);
-        // Reset all fields cleanly first so stale fields never leak across modes/slots.
         self.adv_mode = AdvModeChoice::ModTap;
         self.adv_layer = self.active_layer;
         self.adv_key1 = (self.selected_key.min(80)) as u8;
         self.adv_key2 = 48; // D
+        self.adv_pick_target = AdvPickTarget::Key1;
         self.adv_output = -8; // LCtrl
         self.adv_hold_10ms = 30;
         self.adv_socd = SocdMode::LastInput;
@@ -384,6 +451,17 @@ impl RainyApp {
                 }
             }
         }
+        self.keyboard_cache.clear();
+    }
+
+    pub fn sync_selected_key_debounce(&mut self) {
+        if let Some(snap) = &self.snapshot {
+            let idx = self.debounce_key.min(KEY_COUNT_PHYSICAL - 1);
+            self.draft_key_press_debounce =
+                snap.system.press_debounce.get(idx).copied().unwrap_or(5);
+            self.draft_key_release_debounce =
+                snap.system.release_debounce.get(idx).copied().unwrap_or(5);
+        }
     }
 
     pub fn push_macro_action(&mut self, action: MacroAction) {
@@ -394,5 +472,23 @@ impl RainyApp {
             }
             self.macros_dirty = true;
         }
+    }
+
+    pub fn stop_macro_recording(&mut self) {
+        if !self.macro_recording {
+            return;
+        }
+        // Balance any still-held keys with synthetic key-up events so the macro never leaves stuck keys.
+        let held: Vec<i16> = self.macro_recording_held.iter().copied().collect();
+        self.macro_recording_held.clear();
+        for code in held {
+            self.push_macro_action(MacroAction {
+                keycode: code,
+                pressed: false,
+                delay_ms: 15,
+            });
+        }
+        self.macro_recording = false;
+        self.macro_last_event_at = None;
     }
 }

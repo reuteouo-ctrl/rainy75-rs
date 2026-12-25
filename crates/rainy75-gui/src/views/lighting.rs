@@ -1,10 +1,15 @@
 use iced::widget::{button, column, container, row, scrollable, slider, text, toggler, Space};
 use iced::{Alignment, Background, Border, Color, Element, Length};
-use rainy75_core::{DeviceSnapshot, TopRightModule, KEY_LIGHTING_EFFECTS, MATRIX_LIGHTING_EFFECTS};
+use rainy75_core::{
+    AudioPalette, ConnectionKind, DeviceSnapshot, RealtimeFxMode, TopRightModule,
+    KEY_LIGHTING_EFFECTS, MATRIX_LIGHTING_EFFECTS,
+};
 
 use crate::state::{LightingSubTab, Message, RainyApp};
 use crate::theme::{card_style, chip_button_style, danger_button_style, hsv_to_rgb, palette};
-use crate::views::keyboard::{view_keyboard, KeyboardSelectionMode, KeyboardVisualMode};
+use crate::views::keyboard::{
+    view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
+};
 
 const SWATCHES: [([u8; 3], &str); 12] = [
     ([255, 255, 255], "纯白"),
@@ -40,6 +45,20 @@ pub fn view_lighting<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
                 app.lighting_tab == LightingSubTab::PerKey
             ))
             .on_press(Message::SelectLightingSubTab(LightingSubTab::PerKey)),
+        button(
+            text(if app.fx_config.mode.is_active() {
+                "实时氛围灯 (运行中)"
+            } else {
+                "实时氛围灯 (USB)"
+            })
+            .size(13)
+        )
+        .padding([7, 14])
+        .style(chip_button_style(
+            app.prefs.dark_mode,
+            app.lighting_tab == LightingSubTab::RealtimeFx
+        ))
+        .on_press(Message::SelectLightingSubTab(LightingSubTab::RealtimeFx)),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
@@ -64,7 +83,7 @@ pub fn view_lighting<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
             .text_size(12),
     );
 
-    let visual_mode = if app.live_preview {
+    let visual_mode = if app.live_preview || app.fx_config.mode.is_active() {
         KeyboardVisualMode::LivePreview
     } else if app.lighting_tab == LightingSubTab::PerKey {
         KeyboardVisualMode::PerKeyRgb
@@ -73,20 +92,28 @@ pub fn view_lighting<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
     };
     let selection_mode = if app.lighting_tab == LightingSubTab::PerKey {
         KeyboardSelectionMode::MultiKey
+    } else if app.lighting_tab == LightingSubTab::RealtimeFx {
+        KeyboardSelectionMode::ReadOnly
     } else {
         KeyboardSelectionMode::SingleKey
     };
 
-    let board = container(view_keyboard(
-        snap,
-        0,
-        app.selected_key,
-        &app.per_key_selection,
-        visual_mode,
+    let board = container(view_keyboard(KeyboardViewProps {
+        cache: &app.keyboard_cache,
+        snapshot: Some(snap),
+        layer: 0,
+        selected_key: app.selected_key,
+        secondary_key: None,
+        multi_selection: &app.per_key_selection,
+        mode: visual_mode,
         selection_mode,
-        app.realtime_leds.as_deref(),
-        app.prefs.dark_mode,
-    ))
+        realtime_leds: app.realtime_leds.as_deref(),
+        tester_held: None,
+        tester_tested: None,
+        tester_counts: None,
+        dark_mode: app.prefs.dark_mode,
+        height: 315.0,
+    }))
     .padding(10)
     .width(Length::Fill)
     .style(card_style(app.prefs.dark_mode));
@@ -94,6 +121,7 @@ pub fn view_lighting<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element
     let body: Element<'a, Message> = match app.lighting_tab {
         LightingSubTab::Effects => view_effects_panel(app),
         LightingSubTab::PerKey => view_per_key_panel(app, snap),
+        LightingSubTab::RealtimeFx => view_realtime_fx_panel(app, snap),
         LightingSubTab::Matrix => view_matrix_panel(app, snap),
     };
 
@@ -381,6 +409,123 @@ fn view_per_key_panel<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Elemen
     .width(Length::Fill)
     .style(card_style(app.prefs.dark_mode))
     .into()
+}
+
+fn view_realtime_fx_panel<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'a, Message> {
+    let p = palette(app.prefs.dark_mode);
+    let cfg = app.fx_config;
+    let is_usb = snap.connection == ConnectionKind::Usb;
+
+    let mut mode_row = row![].spacing(8);
+    for mode in RealtimeFxMode::ALL {
+        let active = cfg.mode == mode;
+        let mut btn = button(text(mode.label_zh()).size(12))
+            .padding([8, 14])
+            .style(chip_button_style(app.prefs.dark_mode, active));
+        if is_usb || mode == RealtimeFxMode::Off {
+            btn = btn.on_press(Message::FxModeChanged(mode));
+        }
+        mode_row = mode_row.push(btn);
+    }
+
+    let mut panel = column![
+        row![
+            text("USB 实时氛围灯引擎（0x0C 内存流 · ~30 FPS）")
+                .size(15)
+                .color(p.text_primary),
+            Space::with_width(Length::Fill),
+            text(if cfg.mode.is_active() {
+                "正在向键盘推送实时 RGB565 帧"
+            } else {
+                "已关闭"
+            })
+            .size(12)
+            .color(if cfg.mode.is_active() {
+                p.success
+            } else {
+                p.text_muted
+            }),
+        ]
+        .align_y(Alignment::Center),
+        mode_row,
+    ]
+    .spacing(12);
+
+    if !is_usb {
+        panel = panel.push(
+            text("当前处于 2.4G 无线模式：Rainy75 V2 实时灯效指令（0x0C）仅支持 USB 有线直连，插入 USB 数据线后即可启用。")
+                .size(12)
+                .color(p.warning),
+        );
+    }
+
+    if cfg.mode.is_audio() || cfg.mode == RealtimeFxMode::Off {
+        let mut pal_row = row![text("律动配色方案：").size(12).color(p.text_muted)]
+            .spacing(8)
+            .align_y(Alignment::Center);
+        for pal in AudioPalette::ALL {
+            pal_row = pal_row.push(
+                button(text(pal.label_zh()).size(12))
+                    .padding([6, 12])
+                    .style(chip_button_style(app.prefs.dark_mode, cfg.palette == pal))
+                    .on_press(Message::FxPaletteChanged(pal)),
+            );
+        }
+        panel = panel.push(pal_row);
+    }
+
+    let sens_label = if cfg.mode == RealtimeFxMode::ScreenAmbilight {
+        format!("色彩饱和增益：{:.1}x", cfg.sensitivity)
+    } else {
+        format!("音频灵敏度：{:.1}x", cfg.sensitivity)
+    };
+
+    panel = panel.push(
+        row![
+            column![
+                text(sens_label).size(12).color(p.text_muted),
+                slider(0.2..=5.0f32, cfg.sensitivity, Message::FxSensitivityChanged).step(0.1_f32),
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+            column![
+                text(format!(
+                    "帧间平滑阻尼：{}%",
+                    (cfg.smoothing * 100.0).round() as u32
+                ))
+                .size(12)
+                .color(p.text_muted),
+                slider(0.0..=0.95f32, cfg.smoothing, Message::FxSmoothingChanged).step(0.05_f32),
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+            column![
+                text(format!(
+                    "输出亮度：{}% ({}/240)",
+                    (cfg.brightness as u32 * 100) / 240,
+                    cfg.brightness
+                ))
+                .size(12)
+                .color(p.text_muted),
+                slider(0..=240u8, cfg.brightness, Message::FxBrightnessChanged),
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+        ]
+        .spacing(16),
+    );
+
+    panel = panel.push(
+        text("硬件安全说明：0x0C 实时流仅写入键盘易失性 RAM，零 Flash 擦写损耗；关闭或退出约 1.2 秒后固件自动恢复原有板载灯效。最小化到系统托盘后仍可在后台继续律动。")
+            .size(11)
+            .color(p.text_muted),
+    );
+
+    container(panel)
+        .padding(16)
+        .width(Length::Fill)
+        .style(card_style(app.prefs.dark_mode))
+        .into()
 }
 
 fn view_matrix_panel<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'a, Message> {

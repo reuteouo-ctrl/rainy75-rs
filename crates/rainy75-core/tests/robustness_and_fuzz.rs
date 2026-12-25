@@ -6,9 +6,10 @@ use rainy75_core::protocol::{
 };
 use rainy75_core::{
     default_layer_keycodes, is_firmware_reserved, key_index_to_light_index, AdvancedKeyRecord,
-    ConnectionKind, DeviceSnapshot, ExportedProfile, LightingConfig, MacroAction, MacroBinding,
-    MacroStopType, Rainy75Client, SocdMode, KEY_COUNT_PHYSICAL, KEY_COUNT_TOTAL, LAYER_COUNT,
-    LED_COUNT_KEYS,
+    AudioPalette, AudioSpectrumAnalyzer, ConnectionKind, DeviceSnapshot, ExportedProfile,
+    LightingConfig, MacroAction, MacroBinding, MacroStopType, Rainy75Client, RealtimeFxConfig,
+    RealtimeFxEngine, RealtimeFxMode, SocdMode, KEY_COUNT_PHYSICAL, KEY_COUNT_TOTAL, LAYER_COUNT,
+    LED_COUNT_KEYS, SCREEN_GRID_LEN, SPECTRUM_BANDS,
 };
 
 struct XorShift64(u64);
@@ -408,4 +409,79 @@ fn test_firmware_reserved_and_led_and_rgb565_invariants() {
             }
         }
     }
+}
+
+#[test]
+fn test_realtime_audio_spectrum_and_fx_engine_robustness() {
+    use std::f32::consts::PI;
+
+    let mut analyzer = AudioSpectrumAnalyzer::new();
+    // 1. Silence produces zero energy
+    let silent = analyzer.process_mono_samples(&[0.0; 1024], 48_000, 1.6, 0.5);
+    assert!(silent.iter().all(|&b| b == 0.0));
+
+    // 2. Pure 1100 Hz sine excites mid-high bands (band 8 = 1100 Hz) significantly more than 60 Hz
+    let sine: Vec<f32> = (0..1024)
+        .map(|i| (2.0 * PI * 1100.0 * i as f32 / 48_000.0).sin() * 0.8)
+        .collect();
+    let bands = analyzer.process_mono_samples(&sine, 48_000, 1.6, 0.2);
+    assert!(bands[8] > 0.35, "1100 Hz band should activate: {:?}", bands);
+    assert!(
+        bands[8] > bands[0] * 2.0,
+        "1100 Hz band should exceed 60 Hz sub-bass: {:?}",
+        bands
+    );
+
+    // 3. Adversarial NaN / Inf / empty inputs never panic or produce NaN
+    let hostile = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30, -1e30];
+    let after_hostile = analyzer.process_mono_samples(&hostile, 0, f32::NAN, f32::INFINITY);
+    assert!(after_hostile
+        .iter()
+        .all(|b| b.is_finite() && (0.0..=1.0).contains(b)));
+
+    let decayed = analyzer.process_mono_samples(&[], 48_000, 1.6, 0.5);
+    assert!(decayed
+        .iter()
+        .all(|b| b.is_finite() && (0.0..=1.0).contains(b)));
+
+    // 4. RealtimeFxEngine: all modes/palettes enforce Caps LED parity (#45 == #46) and brightness cap
+    let mut engine = RealtimeFxEngine::new();
+    for palette in AudioPalette::ALL {
+        for mode in [RealtimeFxMode::MusicSpectrum, RealtimeFxMode::MusicPulse] {
+            let cfg = RealtimeFxConfig {
+                mode,
+                palette,
+                sensitivity: f32::NAN,
+                smoothing: 99.0,
+                brightness: 255, // over hardware cap 240 -> sanitized
+            };
+            let frame = engine.render_audio(&cfg, &bands, f32::NAN);
+            assert_eq!(frame.len(), LED_COUNT_KEYS);
+            assert_eq!(frame[45], frame[46], "Caps companion LED must mirror #45");
+            assert!(frame.iter().any(|&rgb| rgb != [0, 0, 0]));
+        }
+    }
+
+    // Brightness 0 yields black frame
+    let dark_cfg = RealtimeFxConfig {
+        mode: RealtimeFxMode::MusicSpectrum,
+        brightness: 0,
+        ..Default::default()
+    };
+    let dark_frame = engine.render_audio(&dark_cfg, &[1.0; SPECTRUM_BANDS], 0.033);
+    assert!(dark_frame.iter().all(|&rgb| rgb == [0, 0, 0]));
+
+    // 5. Screen Ambilight maps solid screen colors cleanly and mirrors Caps LED
+    engine.reset();
+    let amb_cfg = RealtimeFxConfig {
+        mode: RealtimeFxMode::ScreenAmbilight,
+        smoothing: 0.0,
+        brightness: 240,
+        sensitivity: 1.5,
+        ..Default::default()
+    };
+    let red_screen = [[240u8, 20, 30]; SCREEN_GRID_LEN];
+    let amb_frame = engine.render_ambilight(&amb_cfg, &red_screen);
+    assert_eq!(amb_frame[45], amb_frame[46]);
+    assert!(amb_frame[0][0] > 200 && amb_frame[0][1] < 40);
 }

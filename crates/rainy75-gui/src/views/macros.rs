@@ -11,6 +11,9 @@ use rainy75_core::{
 
 use crate::state::{Message, RainyApp};
 use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+use crate::views::keyboard::{
+    view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct BasicKeyPick(i16);
@@ -120,7 +123,19 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         .map(|k| BasicKeyPick(k.code))
         .collect();
 
-    let add_bar = column![
+    let record_btn = if app.macro_recording {
+        button(text("■ 停止录制 (Esc)").size(12))
+            .padding([6, 12])
+            .style(danger_button_style(app.prefs.dark_mode))
+            .on_press(Message::MacroToggleRecord)
+    } else {
+        button(text("● 开始键盘录制").size(12))
+            .padding([6, 12])
+            .style(chip_button_style(app.prefs.dark_mode, true))
+            .on_press(Message::MacroToggleRecord)
+    };
+
+    let mut add_bar = column![
         row![
             text(format!("编辑宏 M{}", app.selected_macro + 1))
                 .size(15)
@@ -138,11 +153,32 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         .spacing(10)
         .align_y(Alignment::Center),
         row![
+            record_btn,
+            toggler(app.macro_record_real_delay)
+                .label("记录真实间隔")
+                .on_toggle(Message::MacroToggleRecordRealDelay)
+                .text_size(12),
+            Space::with_width(Length::Fill),
+            text(if app.macro_recording {
+                "录制中：直接敲击键盘，按 Esc 结束"
+            } else {
+                "支持实时录制与单步延迟编辑"
+            })
+            .size(11)
+            .color(if app.macro_recording {
+                p.danger
+            } else {
+                p.text_muted
+            }),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
+        row![
             pick_list(basic_keys, Some(BasicKeyPick(app.macro_new_key)), |k| {
                 Message::MacroNewActionKey(k.0)
             })
             .width(Length::Fixed(185.0)),
-            text("延迟(ms):").size(12).color(p.text_muted),
+            text("默认延迟(ms):").size(12).color(p.text_muted),
             text_input("20", &app.macro_new_delay)
                 .on_input(Message::MacroNewActionDelay)
                 .padding(6)
@@ -165,6 +201,16 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
         .align_y(Alignment::Center),
     ]
     .spacing(10);
+
+    if app.macro_recording {
+        add_bar = add_bar.push(
+            text(
+                "● 实时录制已激活：已自动过滤长按连发重复事件，停止录制时会自动补全未抬起的按键。",
+            )
+            .size(11)
+            .color(p.warning),
+        );
+    }
 
     let mut action_rows = column![].spacing(5);
     if cur_macro.actions.is_empty() {
@@ -190,9 +236,13 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
                             .size(13)
                             .color(p.text_primary),
                         Space::with_width(Length::Fill),
-                        text(format!("延迟 {} ms", a.delay_ms))
+                        text("延迟:").size(11).color(p.text_muted),
+                        text_input("0", &a.delay_ms.to_string())
+                            .on_input(move |s| Message::MacroUpdateActionDelay(i, s))
+                            .padding([3, 6])
                             .size(12)
-                            .color(p.text_muted),
+                            .width(Length::Fixed(62.0)),
+                        text("ms").size(11).color(p.text_muted),
                         button(text("↑").size(11))
                             .padding([3, 7])
                             .style(chip_button_style(app.prefs.dark_mode, false))
@@ -307,9 +357,27 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
     }
 
     let mut bind_form = column![
-        text(format!("将宏 M{} 绑定到按键", app.selected_macro + 1))
-            .size(14)
-            .color(p.text_primary),
+        row![
+            text(format!("将宏 M{} 绑定到按键", app.selected_macro + 1))
+                .size(14)
+                .color(p.text_primary),
+            Space::with_width(Length::Fill),
+            button(
+                text(if app.macro_show_bind_canvas {
+                    "收起画布"
+                } else {
+                    "画布点选"
+                })
+                .size(11)
+            )
+            .padding([3, 8])
+            .style(chip_button_style(
+                app.prefs.dark_mode,
+                app.macro_show_bind_canvas
+            ))
+            .on_press(Message::MacroToggleBindCanvas(!app.macro_show_bind_canvas)),
+        ]
+        .align_y(Alignment::Center),
         layer_row,
         pick_list(all_keys, Some(PhysicalKeyPick(app.bind_key)), |k| {
             Message::BindKeyChanged(k.0)
@@ -360,8 +428,57 @@ pub fn view_macros<'a>(app: &'a RainyApp, snap: &'a DeviceSnapshot) -> Element<'
     .padding(14)
     .style(card_style(app.prefs.dark_mode));
 
-    row![left_panel, center_panel, right_panel]
+    let main_row = row![left_panel, center_panel, right_panel]
         .spacing(12)
-        .height(Length::Fill)
-        .into()
+        .height(Length::Fill);
+
+    if app.macro_show_bind_canvas {
+        let pick_board = container(
+            column![
+                row![
+                    text(format!(
+                        "点击键盘直接选择绑定目标键：当前 L{} · {} (#{})",
+                        app.bind_layer,
+                        key_position_name(app.bind_key as usize),
+                        app.bind_key
+                    ))
+                    .size(12)
+                    .color(p.accent),
+                    Space::with_width(Length::Fill),
+                    button(text("收起画布").size(11))
+                        .padding([3, 10])
+                        .style(chip_button_style(app.prefs.dark_mode, false))
+                        .on_press(Message::MacroToggleBindCanvas(false)),
+                ]
+                .align_y(Alignment::Center),
+                view_keyboard(KeyboardViewProps {
+                    cache: &app.keyboard_cache,
+                    snapshot: Some(snap),
+                    layer: app.bind_layer,
+                    selected_key: app.bind_key as usize,
+                    secondary_key: None,
+                    multi_selection: &app.per_key_selection,
+                    mode: KeyboardVisualMode::PickKeys,
+                    selection_mode: KeyboardSelectionMode::MacroBindPick,
+                    realtime_leds: None,
+                    tester_held: None,
+                    tester_tested: None,
+                    tester_counts: None,
+                    dark_mode: app.prefs.dark_mode,
+                    height: 210.0,
+                }),
+            ]
+            .spacing(6),
+        )
+        .padding(10)
+        .width(Length::Fill)
+        .style(card_style(app.prefs.dark_mode));
+
+        column![pick_board, main_row]
+            .spacing(10)
+            .height(Length::Fill)
+            .into()
+    } else {
+        main_row.into()
+    }
 }

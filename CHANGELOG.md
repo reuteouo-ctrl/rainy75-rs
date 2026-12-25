@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Hotplug Auto-Reconnect & Interface Watch**: Background device worker automatically detects USB/2.4G plug-in, wake-from-sleep, or reboot recovery and reconnects without manual intervention while preserving zero idle UI wakeups.
+- **Live Key Matrix Tester (`按键测试`)**: Pure-local real-time trigger diagnostic tab (works offline too, zero HID writes) displaying currently held keys, passed keys, per-key press counts, NKRO peak, and live event log.
+- **Macro Editor Upgrade**: Live keyboard macro recording (real-interval vs. fixed-delay toggle, OS key-repeat deduplication, balanced key-up flush on stop, `Esc` shortcut), inline per-action millisecond delay editing, and expandable visual keyboard canvas binding picker.
+- **USB Real-Time Lighting Engine (`0x0C` Volatile RAM Stream)**:
+  - Pure-Rust 16-band logarithmic Goertzel audio spectrum analyzer (`rainy75-core::realtime_fx`) + Windows native WASAPI Loopback capture (`AudioLoopbackCapture`) for **Music Spectrum** and **Music Pulse** modes with 4 color palettes.
+  - Windows native reusable GDI `16×7` desktop sampler (`ScreenSampler`) for **Screen Ambilight** with bilinear key mapping, saturation boost, and transient UAC/lock-screen tolerance.
+  - Runs strictly on USB wired mode (`0x0C` volatile RAM, zero Flash wear), continues running smoothly in the background when minimized to tray, and lets firmware restore stock onboard lighting ~1.2 s after stopping.
+- **Per-Key Independent Debounce (`0x41` / `0x42`)**: Added `Rainy75Client::set_debounce_key` and an interactive visual keyboard selector in Settings for fine-tuning individual key press/release debounce.
+- **Visual Key Picking in Advanced Keys**: Embedded interactive keyboard canvas in the Advanced Keys editor with one-click Key 1 / Key 2 (SOCD) picking and distinct K1/K2 visual badges.
+
+### Performance & Build
+- Added `iced::widget::canvas::Cache` to `KeyboardCanvas` with an uncached 1-key hover overlay so mouse movement over the 81-key layout never rebuilds cached geometry.
+- Updated `build.ps1` to recognize native `*gnullvm*` hosts directly alongside `*msvc*`.
+- Added unit tests for `AudioSpectrumAnalyzer`, `RealtimeFxEngine` (including NaN/Inf resilience and Caps `#45/#46` parity), and Windows WASAPI/GDI capture lifecycle smoke tests.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

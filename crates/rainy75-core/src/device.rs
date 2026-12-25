@@ -1313,6 +1313,37 @@ impl Rainy75Client {
         })
     }
 
+    /// Write independent press/release debounce (ms) for a single physical key (`0..81`).
+    pub fn set_debounce_key(
+        &mut self,
+        key_index: usize,
+        press_ms: u8,
+        release_ms: u8,
+    ) -> Result<()> {
+        if key_index >= KEY_COUNT_PHYSICAL {
+            return Err(RainyError::InvalidArgument(format!(
+                "按键索引 {key_index} 超出物理键范围（0..{}）",
+                KEY_COUNT_PHYSICAL
+            )));
+        }
+        self.with_write_transaction(|this| {
+            this.write_param_chunked_in_tx(
+                data_id::PRESS_DEBOUNCE,
+                key_index as u16,
+                &[press_ms],
+                1,
+                false,
+            )?;
+            this.write_param_chunked_in_tx(
+                data_id::RELEASE_DEBOUNCE,
+                key_index as u16,
+                &[release_ms],
+                1,
+                false,
+            )
+        })
+    }
+
     /// Write Mac mode & Win lock (`0x87`). Per WOBHub rules, NEVER wrap `0x87` in `F7 00/01`.
     /// Changing `mac_mode` triggers a keyboard reboot ~100 ms after ACK.
     pub fn set_mac_and_winlock(

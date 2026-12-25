@@ -1,10 +1,13 @@
 use iced::widget::{button, column, container, row, scrollable, slider, text, toggler, Space};
 use iced::{Alignment, Element, Length};
 use rainy75_core::device::summarize_debounce;
-use rainy75_core::{DeviceSnapshot, PollingRate};
+use rainy75_core::{key_position_name, DeviceSnapshot, PollingRate, KEY_COUNT_PHYSICAL};
 
 use crate::state::{Message, RainyApp};
 use crate::theme::{card_style, chip_button_style, danger_button_style, palette};
+use crate::views::keyboard::{
+    view_keyboard, KeyboardSelectionMode, KeyboardViewProps, KeyboardVisualMode,
+};
 
 const DEBOUNCE_PRESETS: [u8; 6] = [0, 5, 10, 15, 20, 25];
 const LIGHT_SLEEP_MINS: [u16; 7] = [0, 1, 2, 5, 10, 30, 60];
@@ -137,6 +140,107 @@ pub fn view_settings<'a>(
         .padding(16)
         .width(Length::Fill)
         .style(card_style(app.prefs.dark_mode));
+
+        // 1b. Per-key independent debounce fine-tuning (0x41 / 0x42)
+        let sel_idx = app.debounce_key.min(KEY_COUNT_PHYSICAL - 1);
+        let hw_p = snap
+            .system
+            .press_debounce
+            .get(sel_idx)
+            .copied()
+            .unwrap_or(5);
+        let hw_r = snap
+            .system
+            .release_debounce
+            .get(sel_idx)
+            .copied()
+            .unwrap_or(5);
+
+        let mut per_key_col = column![
+            row![
+                text("单键独立防抖微调（0x41 / 0x42）")
+                    .size(15)
+                    .color(p.text_primary),
+                Space::with_width(Length::Fill),
+                button(
+                    text(if app.show_debounce_canvas {
+                        "收起键盘画布"
+                    } else {
+                        "展开键盘画布点选"
+                    })
+                    .size(12)
+                )
+                .padding([5, 12])
+                .style(chip_button_style(
+                    app.prefs.dark_mode,
+                    app.show_debounce_canvas
+                ))
+                .on_press(Message::DebounceToggleCanvas(!app.show_debounce_canvas)),
+            ]
+            .align_y(Alignment::Center),
+            text(format!(
+                "当前选中：{} (#{sel_idx}) · 硬件读数：按下 {hw_p} ms / 抬起 {hw_r} ms",
+                key_position_name(sel_idx)
+            ))
+            .size(12)
+            .color(p.accent),
+        ]
+        .spacing(10);
+
+        if app.show_debounce_canvas {
+            per_key_col = per_key_col.push(view_keyboard(KeyboardViewProps {
+                cache: &app.keyboard_cache,
+                snapshot: Some(snap),
+                layer: 0,
+                selected_key: sel_idx,
+                secondary_key: None,
+                multi_selection: &app.per_key_selection,
+                mode: KeyboardVisualMode::PickKeys,
+                selection_mode: KeyboardSelectionMode::DebounceKeyPick,
+                realtime_leds: None,
+                tester_held: None,
+                tester_tested: None,
+                tester_counts: None,
+                dark_mode: app.prefs.dark_mode,
+                height: 215.0,
+            }));
+        }
+
+        per_key_col = per_key_col.push(
+            row![
+                text(format!("此键按下：{} ms", app.draft_key_press_debounce))
+                    .size(12)
+                    .width(Length::Fixed(115.0)),
+                slider(
+                    0..=50u8,
+                    app.draft_key_press_debounce,
+                    Message::DebounceKeyPressChanged
+                )
+                .width(Length::Fixed(185.0)),
+                Space::with_width(Length::Fixed(12.0)),
+                text(format!("此键抬起：{} ms", app.draft_key_release_debounce))
+                    .size(12)
+                    .width(Length::Fixed(115.0)),
+                slider(
+                    0..=50u8,
+                    app.draft_key_release_debounce,
+                    Message::DebounceKeyReleaseChanged
+                )
+                .width(Length::Fixed(185.0)),
+                Space::with_width(Length::Fill),
+                button(text("仅写入此键").size(12))
+                    .padding([7, 14])
+                    .style(chip_button_style(app.prefs.dark_mode, true))
+                    .on_press(Message::ApplyDebounceKey),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        );
+
+        let per_key_debounce_card = container(per_key_col)
+            .padding(16)
+            .width(Length::Fill)
+            .style(card_style(app.prefs.dark_mode));
 
         // 2. Power, Battery & Sleep timers
         let cur_light_secs = snap.system.light_sleep_secs;
@@ -302,7 +406,11 @@ pub fn view_settings<'a>(
         .width(Length::Fill)
         .style(card_style(app.prefs.dark_mode));
 
-        content = content.push(input_card).push(power_card).push(mode_card);
+        content = content
+            .push(input_card)
+            .push(per_key_debounce_card)
+            .push(power_card)
+            .push(mode_card);
     }
 
     // 4. Desktop client & Tray preferences (always available even when disconnected)
